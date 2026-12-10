@@ -18,10 +18,11 @@ def _charged(monkeypatch: pytest.MonkeyPatch, answer: dict[str, Any]) -> tuple[A
     """A tool under the real wrapper, its debit stubbed and its refund watched."""
     monkeypatch.setattr(server.runtime, "debit_or_deny", AsyncMock(return_value=7))
     monkeypatch.setattr(server.runtime, "inject_low_balance_warning", AsyncMock(side_effect=lambda r, _n: r))
+    # Ledger notarization, and this hook, left with tollbooth-dpyc 0.139.0.
+    assert not hasattr(server.runtime, "fire_and_forget_notarize_if_stale")
     for name in (
         "fire_and_forget_demand_increment",
         "fire_and_forget_supply_increment",
-        "fire_and_forget_notarize_if_stale",
     ):
         monkeypatch.setattr(server.runtime, name, lambda *_a, **_k: None)
     monkeypatch.setattr(server.runtime, "mcp_name_for", lambda _t: "goodearth_test")
