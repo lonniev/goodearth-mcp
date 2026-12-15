@@ -620,3 +620,120 @@ def note_for(profile: dict[str, Any]) -> str:
             "Each value carries the model's 5–95% range."
         )
     return "Neither the USDA soil survey nor SoilGrids has soil data for this ground."
+
+
+# ── The grower's own lab tests ───────────────────────────────────────────
+#
+# A survey describes a soil series; a lab test describes THIS ground on the day
+# it was sampled. The latest test of each metric overrides the bands its
+# sampled depth covers, marked measured. P, K and nitrate are in neither
+# source, so they are reported beside the profile rather than on a band, and
+# flagged when they are old enough to have moved.
+
+#: Metrics a lab test may carry, with the band field each overrides (None:
+#: reported beside the bands, not on them).
+TEST_METRICS: dict[str, str | None] = {
+    "ph": "ph_h2o",
+    "om_pct": "organic_carbon_pct",
+    "cec": "cec",
+    "p_ppm": None,
+    "k_ppm": None,
+    "nitrate_ppm": None,
+}
+
+#: How long a result stays a fair reading of the ground. Nitrate moves with
+#: every rain and every crop, within weeks; P and K are retested on a two- to
+#: three-year cycle. pH, organic matter and CEC drift too slowly to flag.
+STALE_AFTER_DAYS: dict[str, int] = {"nitrate_ppm": 30, "p_ppm": 3 * 365, "k_ppm": 3 * 365}
+
+LAB_UNITS = {"p_ppm": "mg/kg (ppm)", "k_ppm": "mg/kg (ppm)", "nitrate_ppm": "mg/kg (ppm) NO₃-N as reported"}
+
+
+def bands_covered(depth_cm: float) -> list[tuple[int, int]]:
+    """The bands a sample from the surface down to ``depth_cm`` speaks for.
+
+    A band counts when at least half of it lies within the sampled depth: a
+    0–20 cm sample speaks for 0–5 and 5–15, not for 15–30.
+    """
+    return [(t, b) for t, b in BANDS if min(b, depth_cm) - t >= (b - t) / 2]
+
+
+def _test_day(test: dict[str, Any]) -> str:
+    return str(test.get("tested_on") or "")[:10]
+
+
+def latest_by_metric(tests: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """For each metric, the latest test that measured it. Ties go to the later write."""
+    out: dict[str, dict[str, Any]] = {}
+    for t in tests:
+        for metric in TEST_METRICS:
+            if _num(t.get(metric)) is None:
+                continue
+            cur = out.get(metric)
+            if cur is None or _test_day(t) >= _test_day(cur):
+                out[metric] = t
+    return out
+
+
+def apply_tests(
+    profile: dict[str, Any], tests: list[dict[str, Any]], today: str,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The profile with the grower's latest lab results laid over it.
+
+    Returns the new profile and what was applied, test by test. The profile
+    passed in is not changed.
+    """
+    latest = latest_by_metric(tests)
+    bands = [dict(b) for b in profile.get("bands") or []]
+    by_label = {b["label"]: b for b in bands}
+    applied: dict[str, dict[str, Any]] = {}
+
+    for metric, test in latest.items():
+        tid = str(test.get("item_id") or test.get("test_id") or "")
+        day = _test_day(test)
+        value = _num(test.get(metric))
+        entry = applied.setdefault(tid, {
+            "test_id": tid, "tested_on": day, "depth_cm": _num(test.get("depth_cm")),
+            "metrics": [], "bands": [],
+        })
+        entry["metrics"].append(metric)
+        field = TEST_METRICS[metric]
+        if field is None:
+            continue
+        if metric == "om_pct":
+            shown, derived = round(value / OM_TO_OC, 2), True
+        else:
+            shown, derived = round(value, 2), False
+        for top, bottom in bands_covered(_num(test.get("depth_cm")) or 0):
+            label = f"{top}-{bottom}cm"
+            if label in by_label:
+                by_label[label][field] = envelope(shown, MEASURED, derived=derived, as_of=day)
+                if label not in entry["bands"]:
+                    entry["bands"].append(label)
+
+    lab: dict[str, Any] = {}
+    for metric in ("p_ppm", "k_ppm", "nitrate_ppm"):
+        test = latest.get(metric)
+        if test is None:
+            lab[metric] = {**missing(MEASURED, NOT_PROVIDED), "stale": False}
+            continue
+        day = _test_day(test)
+        lab[metric] = {
+            **envelope(_num(test.get(metric)), MEASURED, as_of=day),
+            "stale": is_stale(metric, day, today),
+        }
+
+    out = {**profile, "bands": bands, "column": {**(profile.get("column") or {}), "lab": lab}}
+    return out, sorted(applied.values(), key=lambda e: e["tested_on"], reverse=True)
+
+
+def is_stale(metric: str, tested_on: str, today: str) -> bool:
+    """True when a result is older than its metric can be trusted for."""
+    limit = STALE_AFTER_DAYS.get(metric)
+    if limit is None:
+        return False
+    try:
+        age = (datetime.fromisoformat(today[:10]) - datetime.fromisoformat(tested_on[:10])).days
+    except ValueError:
+        return True
+    return age > limit

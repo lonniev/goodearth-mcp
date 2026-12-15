@@ -948,6 +948,8 @@ def check_item_shape(kind: str, item: dict[str, Any]) -> None:
         _check_seed(item)
     if kind == "planting":
         _check_planting(item)
+    if kind == "soil_test":
+        _check_soil_test(item)
     if kind == "observation" and str(item.get("kind") or "").strip().lower() == "sunlight":
         # A sunlight report is read by goodearth_sunlight, which would set a
         # malformed one aside with a reason the grower never sees. Refuse it
@@ -984,6 +986,40 @@ def _check_seed(item: dict[str, Any]) -> None:
     if q is not None and q < 0:
         raise BlockError("quantity cannot be negative")
     _clean_day(item.get("tested_on"), "tested_on")
+
+
+#: The range a lab soil-test figure could honestly take — a bound on what the
+#: number can MEAN, like ``_SEED_FIGURES``. pH 3–11 spans acid sulfate soils to
+#: sodic ones; CEC to 400 is the survey's own ceiling.
+_SOIL_TEST_FIGURES: dict[str, tuple[float, float]] = {
+    "depth_cm": (1, 200),
+    "ph": (3, 11),
+    "om_pct": (0, 100),
+    "p_ppm": (0, 2000),
+    "k_ppm": (0, 5000),
+    "cec": (0, 400),
+    "nitrate_ppm": (0, 1000),
+}
+
+#: The figures that are results rather than the sample's description.
+SOIL_TEST_METRICS = ("ph", "om_pct", "p_ppm", "k_ppm", "cec", "nitrate_ppm")
+
+
+def _check_soil_test(item: dict[str, Any]) -> None:
+    """A soil test has a date, a sampled depth and at least one result in range."""
+    day = _clean_day(item.get("tested_on"), "tested_on")
+    if not day:
+        raise BlockError("a soil test needs the day it was sampled, tested_on (YYYY-MM-DD)")
+    if date.fromisoformat(day) > datetime.now(UTC).date():
+        raise BlockError("tested_on is in the future")
+    if _seed_number(item, "depth_cm") is None:
+        raise BlockError("a soil test needs the depth it was sampled to, depth_cm (e.g. 15)")
+    for field, (lo, hi) in _SOIL_TEST_FIGURES.items():
+        n = _seed_number(item, field)
+        if n is not None and not lo <= n <= hi:
+            raise BlockError(f"{field} must be between {lo:g} and {hi:g}")
+    if all(_seed_number(item, m) is None for m in SOIL_TEST_METRICS):
+        raise BlockError(f"a soil test carries at least one result: {', '.join(SOIL_TEST_METRICS)}")
 
 
 def _check_planting(item: dict[str, Any]) -> None:

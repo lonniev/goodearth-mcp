@@ -37,6 +37,7 @@ from goodearth_mcp.region import Region
 logger = logging.getLogger(__name__)
 
 KIND = "soil_profile"
+TEST_KIND = "soil_test"
 REFRESH_FLOOR = timedelta(days=30)
 
 #: The worked example has no row to keep its profile in, so it is kept here,
@@ -136,13 +137,30 @@ async def _keep(npub: str, block_id: str, profile: dict[str, Any], old: dict[str
         logger.warning("soil profile: could not keep the profile (%s)", exc)
 
 
+async def soil_tests(npub: str, block_id: str) -> list[dict[str, Any]]:
+    """The grower's live lab tests on this block. Unreadable is read as none."""
+    if block_id == block_store.EXAMPLE_BLOCK_ID:
+        return []
+    try:
+        page = await block_store.list_items(npub, block_id, TEST_KIND, page_size=block_store.MAX_PAGE_SIZE)
+    except OSError as exc:
+        logger.warning("soil profile: lab tests unreadable (%s)", exc)
+        return []
+    return list(page.get("items") or [])
+
+
 def answer(
     profile: dict[str, Any], *, block_id: str, block_name: str, region: Region | None,
     cached: bool, next_refresh_on: str | None, refresh_note: str = "",
-    tests_applied: list[dict[str, Any]] | None = None,
+    tests: list[dict[str, Any]] | None = None, today: str = "",
 ) -> dict[str, Any]:
-    """The tool's answer from a profile, fresh or kept."""
+    """The tool's answer from a profile, fresh or kept, with lab tests laid over it."""
+    applied: list[dict[str, Any]] = []
+    if tests:
+        profile, applied = sp.apply_tests(profile, tests, today or datetime.now(UTC).date().isoformat())
     note = sp.note_for(profile)
+    if applied:
+        note = f"{note} Your lab tests replace the survey where they measured, marked measured."
     if refresh_note:
         note = f"{note} {refresh_note}"
     out = {
@@ -157,10 +175,10 @@ def answer(
         "components": profile.get("components") or [],
         "bands": profile.get("bands") or [],
         "column": profile.get("column") or {},
-        "tests_applied": tests_applied or [],
+        "tests_applied": applied,
         "cached": cached,
         "next_refresh_on": next_refresh_on,
-        "units": sp.UNITS,
+        "units": {**sp.UNITS, **({"lab": sp.LAB_UNITS} if applied else {})},
         "depth_bands_cm": [list(b) for b in sp.BANDS],
         "root_zone_cm": list(sp.ROOT_ZONE_CM),
         "note": note,
@@ -183,6 +201,8 @@ async def block_soil_profile(
     point = block_store.point_key(npub, lat, lon)
 
     kept = await _kept(npub, block_id)
+    tests = await soil_tests(npub, block_id)
+    today = now.date().isoformat()
     if kept is None and block_id == block_store.EXAMPLE_BLOCK_ID:
         kept = _example_memo.get(point)
     moved = kept is not None and kept.get("point_hash") != point
@@ -197,12 +217,12 @@ async def block_soil_profile(
     if kept is not None and not moved:
         if not refresh:
             return answer(kept, block_id=block_id, block_name=name, region=region,
-                          cached=True, next_refresh_on=next_on(kept))
+                          cached=True, next_refresh_on=next_on(kept), tests=tests, today=today)
         if age is not None and age < REFRESH_FLOOR:
             when = next_on(kept)
             return answer(
                 kept, block_id=block_id, block_name=name, region=region, cached=True,
-                next_refresh_on=when,
+                next_refresh_on=when, tests=tests, today=today,
                 refresh_note=(
                     f"This profile was fetched {max(age.days, 0)} days ago; soil surveys change "
                     f"slowly, so a refresh is taken at most every 30 days (next on {when})."
@@ -213,5 +233,6 @@ async def block_soil_profile(
     profile = {**profile, "point_hash": point, "fetched_at": now.isoformat(timespec="seconds")}
     await _keep(npub, block_id, profile, kept)
     return answer(profile, block_id=block_id, block_name=name, region=region,
-                  cached=False, next_refresh_on=(now + REFRESH_FLOOR).date().isoformat())
+                  cached=False, next_refresh_on=(now + REFRESH_FLOOR).date().isoformat(),
+                  tests=tests, today=today)
 
