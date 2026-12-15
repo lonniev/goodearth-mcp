@@ -18,6 +18,7 @@ import type { WaterBalanceResult } from "../lib/mcp";
 import type { StationReading } from "../lib/stationNow";
 import { loadConditions, loadStation } from "../lib/pageLoads";
 import { depth, percent } from "../lib/waterLine";
+import { holdsLine } from "../lib/soilLine";
 import { useUnits } from "./Units";
 import { languageLocale } from "@tollbooth-dpyc/web";
 import { useT } from "../i18n";
@@ -71,7 +72,11 @@ function Gauge({ label, sub, value, tone }: {
   );
 }
 
-export default function WaterStrip({ data, blockId }: { data: WaterBalanceResult; blockId: string }) {
+export default function WaterStrip({ data, blockId, holdsMm = null }: {
+  data: WaterBalanceResult; blockId: string;
+  /// What the plot's soil holds in its first metre, from its soil profile, when it has one.
+  holdsMm?: number | null;
+}) {
   const u = useUnits();
   const t = useT();
   const probes = useProbes(blockId);
@@ -137,6 +142,10 @@ export default function WaterStrip({ data, blockId }: { data: WaterBalanceResult
             sub={t("ui.waterStrip.yourStation")} value={p.unit === "%" ? p.quantity / 100 : p.quantity} tone="probe" />
         ))}
       </div>
+
+      {holdsMm != null && (
+        <p className="data mt-2 text-[0.6875rem] text-ink-soft">{holdsLine(holdsMm, u.unit)}</p>
+      )}
 
       {/* The key, once, in the chart's own marks. */}
       <p className="data mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[0.59375rem] text-ink-soft">

@@ -1216,6 +1216,9 @@ const words: Translation = {
   "views.pests.whatPest": "कीट",
   "views.todo.whatTask": "काम",
   "views.wildlife.whatWatch": "निगरानी",
+
+  // Soil profile and lab soil tests
+  "views.heatLedger.trend.soilProfile": "मिट्टी",
 };
 
 export default words;

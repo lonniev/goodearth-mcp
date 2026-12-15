@@ -8,12 +8,12 @@
 // twice. So neither of them knows: they both ask here.
 
 import {
-  almanacFor, gddSeasonCurve, plotConditions, plotStation,
-  type AlmanacResult, type PlotConditions, type PlotStationRow, type SeasonCurveResult,
+  almanacFor, gddSeasonCurve, plotConditions, plotStation, soilProfile,
+  type AlmanacResult, type PlotConditions, type PlotStationRow, type SeasonCurveResult, type SoilProfileResult,
 } from "./mcp";
 import { cached, forget, warm } from "./pageCache";
 import { viewerZone } from "./zone";
-import { conditionsKey, pageKey, stationKey, type Ground, type Warmable } from "./peerPage";
+import { conditionsKey, pageKey, soilKey, stationKey, type Ground, type Warmable } from "./peerPage";
 
 export function loadLedger(ground: Ground): Promise<SeasonCurveResult> {
   return cached(pageKey("ledger", ground), () => gddSeasonCurve(ground.id, ground.baseTempF));
@@ -42,6 +42,16 @@ export function loadConditions(blockId: string): Promise<PlotConditions> {
 export function forgetStation(blockId: string): void {
   forget(stationKey(blockId));
   forget(conditionsKey(blockId));
+}
+
+/// The plot's soil profile. The server keeps it, so this is cheap to ask again.
+export function loadSoil(blockId: string): Promise<SoilProfileResult> {
+  return cached(soilKey(blockId), () => soilProfile(blockId));
+}
+
+/// A soil test was recorded: the next read lays it over the profile.
+export function forgetSoil(blockId: string): void {
+  forget(soilKey(blockId));
 }
 
 /// Start a page's headline call without waiting for it or caring if it fails.

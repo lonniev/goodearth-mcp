@@ -586,6 +586,88 @@ export async function waterBalance(block: string): Promise<WaterBalanceResult> {
   return callTool<WaterBalanceResult>("water_balance", { block });
 }
 
+/// One soil figure and where it came from. A null value always says why.
+export interface SoilValue<T = number> {
+  value: T | null;
+  source: "surveyed" | "modeled" | "measured" | "none";
+  derived: boolean;
+  p05: number | null;
+  p95: number | null;
+  as_of: string | null;
+  reason: string | null;
+}
+
+export interface SoilBand {
+  top_cm: number;
+  bottom_cm: number;
+  label: string;
+  covered_cm?: number;
+  sand_pct: SoilValue;
+  silt_pct: SoilValue;
+  clay_pct: SoilValue;
+  texture_class: SoilValue<string>;
+  ph_h2o: SoilValue;
+  organic_carbon_pct: SoilValue;
+  bulk_density: SoilValue;
+  cec: SoilValue;
+  coarse_fragments_pct: SoilValue;
+  awc: SoilValue;
+  total_n: SoilValue;
+}
+
+export interface SoilLabValue extends SoilValue { stale: boolean }
+
+export interface SoilProfileResult {
+  success: boolean;
+  error?: string;
+  error_code?: string;
+  block_id: string;
+  as_of: string | null;
+  fetched_at: string | null;
+  coverage: "surveyed" | "modeled" | "none";
+  source: "ssurgo" | "soilgrids" | null;
+  components: { name: string; pct: number | null; major: boolean }[];
+  bands: SoilBand[];
+  column: {
+    component: { name: string; pct: number | null } | null;
+    drainage_class: SoilValue<string>;
+    hydrologic_group: SoilValue<string>;
+    restrictive_depth_cm: SoilValue;
+    restrictive_kind: SoilValue<string>;
+    awc_root_zone_mm: SoilValue;
+    lab?: { p_ppm: SoilLabValue; k_ppm: SoilLabValue; nitrate_ppm: SoilLabValue };
+  };
+  tests_applied: { test_id: string; tested_on: string; depth_cm: number | null; metrics: string[]; bands: string[] }[];
+  cached: boolean;
+  next_refresh_on: string | null;
+  note: string;
+  sources: { name: string; role: string; resolution_m: number; citation?: string; license?: string }[];
+}
+
+/// The soil under this ground by depth: surveyed where the USDA maps it,
+/// modelled where it does not, and the grower's own lab tests over both.
+export async function soilProfile(block: string, refresh = false): Promise<SoilProfileResult> {
+  return callTool<SoilProfileResult>("soil_profile", refresh ? { block, refresh } : { block });
+}
+
+export interface SoilTestInput {
+  tested_on: string;
+  depth_cm: number;
+  ph?: number;
+  om_pct?: number;
+  p_ppm?: number;
+  k_ppm?: number;
+  cec?: number;
+  nitrate_ppm?: number;
+}
+
+/// Record a lab soil test for this ground. Throws with the server's reason on a refusal.
+export async function recordSoilTest(block: string, test: SoilTestInput): Promise<{ test_id: string; bands_covered: string[] }> {
+  return answered(await callTool<{ success: boolean; error?: string; test_id: string; bands_covered: string[] }>(
+    "record_soil_test", { block, ...test },
+  ));
+}
+
 /// When the dew burns off this ground, the dry days ahead, and the next rain.
 export async function dryingWindow(block: string): Promise<DryingWindowResult> {
   return callTool<DryingWindowResult>("drying_window", { block });
