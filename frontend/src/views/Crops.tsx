@@ -15,6 +15,7 @@ import { useUnits } from "../components/Units";
 import { useShare } from "../components/Share";
 import { cropsSheet } from "../lib/exports";
 import Provenance from "../components/Provenance";
+import SoilNote from "../components/SoilNote";
 import { Pager } from "../components/RecordTable";
 import SearchBox from "../components/SearchBox";
 import { apply as applyFilter, isOn as filterOn, NO_FILTER, summarise as filterWords,
@@ -1312,6 +1313,7 @@ export default function Crops({
                 seasons: when.frost.seasons_on_record,
               }} components={{ b: <b /> }} />
             </p>
+            <SoilNote data={when} kind="sowing" />
             {Object.keys(when.soil_warming).length > 0 && (
               <p className="mt-1 text-[0.78125rem] text-ink-soft">
                 {t("views.crops.soilReaches", {

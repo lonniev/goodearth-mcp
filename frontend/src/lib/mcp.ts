@@ -412,7 +412,7 @@ export async function cropGddStatus(
 
 // ─── Soil window ─────────────────────────────────────────────────────────
 
-export interface SoilWindowResult {
+export interface SoilWindowResult extends SoilAddition {
   success: boolean;
   error?: string;
   as_of: string;
@@ -487,7 +487,7 @@ export interface StormSignal {
   note: string;
 }
 
-export interface DiseaseRiskResult {
+export interface DiseaseRiskResult extends SoilAddition {
   success: boolean;
   error?: string;
   as_of: string;
@@ -566,7 +566,7 @@ export interface WaterDay {
   root_zone: number | null;
 }
 
-export interface WaterBalanceResult {
+export interface WaterBalanceResult extends SoilAddition {
   success: boolean;
   error?: string;
   error_code?: string;
@@ -584,6 +584,24 @@ export interface WaterBalanceResult {
 /// Rain against what the air pulls out of this ground, and the model's soil moisture.
 export async function waterBalance(block: string): Promise<WaterBalanceResult> {
   return callTool<WaterBalanceResult>("water_balance", { block });
+}
+
+/// What the plot's kept soil profile added to a weather tool's answer. Absent
+/// or `used: false` (with why) when no profile was kept or it did not apply.
+export interface SoilAddition {
+  soil?: {
+    used: boolean;
+    reason?: string;
+    note?: string;
+    caution?: string;
+    pct_full?: number;
+    days_to_empty?: number | null;
+    awc_root_zone_mm?: number | null;
+    hydrologic_group?: string | null;
+    drainage_class?: string | null;
+  };
+  /// True when the soil changed what the answer says.
+  soil_adjusted?: boolean;
 }
 
 /// One soil figure and where it came from. A null value always says why.
@@ -1311,7 +1329,7 @@ export interface SuccessionRow {
   at_risk_of_early_frost: boolean;
 }
 
-export interface PlantingWindowResult {
+export interface PlantingWindowResult extends SoilAddition {
   success: boolean;
   error?: string;
   /// The season the dates are for — next year's once this year's first frost

@@ -19,6 +19,7 @@ import PulseTile, { type Gauge } from "../components/PulseTile";
 import DryingStrip from "../components/DryingStrip";
 import WaterStrip from "../components/WaterStrip";
 import SoilProfileCard from "../components/SoilProfileCard";
+import SoilNote from "../components/SoilNote";
 import { waterLine } from "../lib/waterLine";
 import { FACE, faceWord, onFace, stormWords, tendencyArrow } from "../lib/storm";
 import Term from "../components/Term";
@@ -461,6 +462,7 @@ export default function HeatLedger({ region, onCost, onFrost, onView }: Props) {
             <Provenance tool="goodearth_soil_temp_projection" at={soilAt} onCost={onCost} from={readingTime(soil)} />
           </TrendLabel>
           <SoilCard data={soil} />
+          <SoilNote data={soil} kind="sowing" />
         </>
       )}
 
@@ -494,6 +496,7 @@ export default function HeatLedger({ region, onCost, onFrost, onView }: Props) {
             </p>
             <WaterStrip data={water} blockId={region.id}
               holdsMm={soilProfile?.column.awc_root_zone_mm.value ?? null} />
+            <SoilNote data={water} kind="water" />
           </div>
         </>
       )}
@@ -513,6 +516,7 @@ export default function HeatLedger({ region, onCost, onFrost, onView }: Props) {
             <Provenance tool="goodearth_disease_risk" at={sickAt} onCost={onCost} from={readingTime(sick)} />
           </TrendLabel>
           <DiseaseCard data={sick} plantings={cropNames} />
+          <SoilNote data={sick} kind="disease" />
         </>
       )}
 

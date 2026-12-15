@@ -791,6 +791,11 @@ const words: Translation = {
   "ui.soilTestForm.needsDepth": "採取した深さを入れてください。",
   "ui.soilTestForm.needsResult": "結果を少なくとも 1 つ入れてください。",
   "ui.soilTestForm.notNumber": "{{field}} には数値を入れてください。",
+  "ui.soilNote.adjusted": "土壌を考慮",
+  "ui.soilNote.water": "根域は約 {{pct}}% 満ちており、雨がなければ先週の ET₀ で約 {{days}} 日もちます（2 週間前に満水だったと仮定）。",
+  "ui.soilNote.waterNoDays": "根域は約 {{pct}}% 満ちています（2 週間前に満水だったと仮定）。",
+  "ui.soilNote.disease": "ここの土は水はけが遅く、湿った期間は天気から分かるより長く続きます。",
+  "ui.soilNote.sowing": "ここの土は水はけが遅く、春の雨のあと長く湿ったままなので、早めに直まきした種は冷たく湿った土に長くとどまります。",
 };
 
 export default words;

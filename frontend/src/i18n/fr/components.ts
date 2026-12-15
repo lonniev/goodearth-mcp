@@ -787,6 +787,11 @@ const words: Translation = {
   "ui.soilTestForm.needsDepth": "Indique à quelle profondeur l'échantillon a été pris.",
   "ui.soilTestForm.needsResult": "Remplis au moins un résultat.",
   "ui.soilTestForm.notNumber": "{{field}} demande un nombre.",
+  "ui.soilNote.adjusted": "ajusté à ton sol",
+  "ui.soilNote.water": "La zone racinaire est remplie à environ {{pct}} %, ce qui tient environ {{days}} jours à l'ET₀ de la semaine passée sans pluie (en supposant qu'elle était pleine il y a deux semaines).",
+  "ui.soilNote.waterNoDays": "La zone racinaire est remplie à environ {{pct}} % (en supposant qu'elle était pleine il y a deux semaines).",
+  "ui.soilNote.disease": "Ici le sol se ressuie lentement : les périodes humides durent plus longtemps que la météo seule ne le montre.",
+  "ui.soilNote.sowing": "Ici le sol se ressuie lentement et reste humide plus longtemps après les pluies de printemps, donc une graine semée tôt en direct reste plus longtemps dans une terre froide et mouillée.",
 };
 
 export default words;

@@ -787,6 +787,11 @@ const words: Translation = {
   "ui.soilTestForm.needsDepth": "请填写取样的深度。",
   "ui.soilTestForm.needsResult": "请至少填写一项结果。",
   "ui.soilTestForm.notNumber": "{{field}} 需要一个数字。",
+  "ui.soilNote.adjusted": "已按你的土壤调整",
+  "ui.soilNote.water": "根区约 {{pct}}% 满，若不下雨，按过去一周的 ET₀ 约可维持 {{days}} 天（假设两周前是满的）。",
+  "ui.soilNote.waterNoDays": "根区约 {{pct}}% 满（假设两周前是满的）。",
+  "ui.soilNote.disease": "这里的土壤排水慢：湿润期比单看天气持续得更久。",
+  "ui.soilNote.sowing": "这里的土壤排水慢，春雨后湿得更久，所以早期直播的种子会在冷湿的土里待得更久。",
 };
 
 export default words;

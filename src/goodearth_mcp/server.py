@@ -62,6 +62,7 @@ from goodearth_mcp import (
     roster,
     season,
     seasons,
+    soil_inputs,
     sources,
     task_store,
 )
@@ -109,6 +110,7 @@ from goodearth_mcp.region import Region, RegionError, parse_region, ring_of
 from goodearth_mcp.soil import SoilError
 from goodearth_mcp.soil_profile_window import SoilProfileWindowError
 from goodearth_mcp.soil_profile_window import block_soil_profile as soil_profile_impl
+from goodearth_mcp.soil_profile_window import kept_site as kept_soil
 from goodearth_mcp.soil_window import SoilWindowError
 from goodearth_mcp.soil_window import region_soil_window as soil_window_impl
 from goodearth_mcp.suitability import SuitabilityError
@@ -1132,10 +1134,11 @@ async def soil_temp_projection(
         direction: 'cooling' (autumn) or 'warming' (spring).
         band: Soil depth band.
     """
-    parsed, _found = await _block_region(npub, block)
+    parsed, found = await _block_region(npub, block)
 
     try:
-        return await soil_window_impl(parsed, threshold, direction, band)
+        answer = await soil_window_impl(parsed, threshold, direction, band)
+        return soil_inputs.sowing(answer, *await kept_soil(npub, found, parsed))
     except (SoilWindowError, SoilError) as exc:
         return {"success": False, "error": str(exc), "error_code": "invalid_request"}
     except (sources.UpstreamError, OSError) as exc:
@@ -1844,7 +1847,9 @@ async def crop_suitability(
             description=(
                 "The crops to judge, with your own requirements. Each is "
                 '{"crop": "Field corn", "gdd_target": 2600, "base_temp": 50} '
-                'with optional "frost_hardy", "category" and "emoji".'
+                'with optional "frost_hardy", "category" and "emoji", and optional soil '
+                'requirements "ph_min", "ph_max" and "drainage_min" (a USDA drainage class, '
+                'e.g. "well drained"), judged against the plot\'s kept soil profile.'
             ),
         ),
     ],
@@ -1869,11 +1874,14 @@ async def crop_suitability(
         block: The ground to answer for — its id, its name, or an alias.
         crops: The crops to judge.
     """
-    parsed, _found = await _block_region(npub, block)
+    parsed, found = await _block_region(npub, block)
 
     try:
-        return await suitability_impl(parsed, crops)
-    except (SuitabilityWindowError, SuitabilityError) as exc:
+        wanted = [soil_inputs.requirements(c, ("crop", "name")) for c in crops or []]
+        answer = await suitability_impl(parsed, crops)
+        site, why = await kept_soil(npub, found, parsed) if any(wanted) else (None, soil_inputs.NO_REQUIREMENT)
+        return soil_inputs.judge_rows(answer, "crops", "crop", list(crops or []), ("crop", "name"), site, why)
+    except (SuitabilityWindowError, SuitabilityError, soil_inputs.SoilRequirementError) as exc:
         return {"success": False, "error": str(exc), "error_code": "invalid_request"}
     except (sources.UpstreamError, OSError) as exc:
         logger.warning("crop_suitability failed: %s", exc)
@@ -1893,7 +1901,9 @@ async def tree_suitability(
                 'Each is {"tree": "Honeycrisp apple", "chill_hours": 800, '
                 '"hardy_to_f": -30} with optional "category" and "emoji". Both '
                 "figures are optional: a tree with neither is recorded and "
-                "reported as unrated rather than refused."
+                "reported as unrated rather than refused. Optional soil requirements "
+                '"ph_min", "ph_max", "drainage_min" and "root_depth_cm" are judged '
+                "against the plot's kept soil profile."
             ),
         ),
     ],
@@ -1928,11 +1938,14 @@ async def tree_suitability(
         block: The ground to answer for — its id, its name, or an alias.
         trees: The trees to judge, with their own requirements.
     """
-    parsed, _found = await _block_region(npub, block)
+    parsed, found = await _block_region(npub, block)
 
     try:
-        return await tree_window_impl(parsed, trees)
-    except (PerennialWindowError, PerennialError) as exc:
+        wanted = [soil_inputs.requirements(t, ("tree", "crop", "name")) for t in trees or []]
+        answer = await tree_window_impl(parsed, trees)
+        site, why = await kept_soil(npub, found, parsed) if any(wanted) else (None, soil_inputs.NO_REQUIREMENT)
+        return soil_inputs.judge_rows(answer, "trees", "tree", list(trees or []), ("tree", "crop", "name"), site, why)
+    except (PerennialWindowError, PerennialError, soil_inputs.SoilRequirementError) as exc:
         return {"success": False, "error": str(exc), "error_code": "invalid_request"}
     except (sources.UpstreamError, OSError) as exc:
         logger.warning("tree_suitability failed: %s", exc)
@@ -2369,10 +2382,11 @@ async def planting_window(
         block: The ground to answer for — its id, its name, or an alias.
         crops: The crops to date.
     """
-    parsed, _found = await _block_region(npub, block)
+    parsed, found = await _block_region(npub, block)
 
     try:
-        return await planting_impl(parsed, crops)
+        answer = await planting_impl(parsed, crops)
+        return soil_inputs.sowing(answer, *await kept_soil(npub, found, parsed))
     except (PlantingWindowError, PlantingError) as exc:
         return {"success": False, "error": str(exc), "error_code": "invalid_request"}
     except (sources.UpstreamError, OSError) as exc:
@@ -2911,10 +2925,11 @@ async def disease_risk(
         models: Which models to run. Omit for all five.
         season: A past season year. Omit for the season to date.
     """
-    parsed, _found = await _block_region(npub, block)
+    parsed, found = await _block_region(npub, block)
 
     try:
-        return await disease_impl(parsed, models, season=season)
+        answer = await disease_impl(parsed, models, season=season)
+        return soil_inputs.disease(answer, *await kept_soil(npub, found, parsed))
     except (DiseaseWindowError, DiseaseError) as exc:
         return {"success": False, "error": str(exc), "error_code": "invalid_request"}
     except (sources.UpstreamError, OSError) as exc:
@@ -3396,7 +3411,7 @@ async def plot_conditions(
     answer = await fielddata.call(npub, "current", {"station": station["station_id"]})
     read_at = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     readings = answer.get("readings") or []
-    return {
+    out = {
         "success": True,
         "block_id": found["block_id"],
         "station": station,
@@ -3406,6 +3421,7 @@ async def plot_conditions(
         "read_at": read_at,
         "source": "FieldData",
     }
+    return soil_inputs.probe(out, *await kept_soil(_named_npub(npub), found))
 
 
 # ---------------------------------------------------------------------------
@@ -3440,10 +3456,11 @@ async def water_balance(
     Args:
         block: The ground to answer for — its id, its name, or an alias.
     """
-    parsed, _found = await _block_region(npub, block)
+    parsed, found = await _block_region(npub, block)
 
     try:
-        return await water_impl(parsed)
+        answer = await water_impl(parsed)
+        return soil_inputs.water(answer, *await kept_soil(npub, found, parsed))
     except WaterWindowError as exc:
         return {"success": False, "error": str(exc), "error_code": "upstream_unreadable"}
     except (sources.UpstreamError, OSError) as exc:
