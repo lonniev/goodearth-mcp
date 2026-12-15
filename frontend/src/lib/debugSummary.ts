@@ -20,7 +20,7 @@ export const GOOD_EARTH_TOOLS: readonly string[] = [
   "plant_profile", "life_cycle",
   "disease_risk", "drying_window", "water_balance", "frost_window", "gdd_season_curve",
   "nearby_species", "pest_catalog", "pest_threshold", "planting_window",
-  "soil_temp_projection", "sunlight", "tree_suitability", "tree_year",
+  "soil_temp_projection", "soil_profile", "record_soil_test", "sunlight", "tree_suitability", "tree_year",
   "wildlife_calendar", "wildlife_catalog",
   "block_list", "block_save", "block_item_list", "block_item_save",
   "plot_station", "plot_conditions", "fielddata_stations", "fielddata_connect", "fielddata_connect_finish",

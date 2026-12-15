@@ -1395,6 +1395,9 @@ const words = {
   "views.pests.whatPest": "pest",
   "views.todo.whatTask": "task",
   "views.wildlife.whatWatch": "watch",
+
+  // Soil profile and lab soil tests
+  "views.heatLedger.trend.soilProfile": "Soil",
 };
 
 export default words;

@@ -62,6 +62,8 @@ const ROWS: Omit<Entry, "term" | "said">[] = [
   { key: "water", group: "sky", aka: ["water", "soil moisture", "evapotranspiration", "ET0", "dry soil", "irrigation", "drought"] },
   { key: "drying", group: "sky", aka: ["dew off", "dry day", "drying", "mowing", "harvest", "hay"] },
   { key: "et0", group: "sky", aka: ["ET0", "evaporation", "evaporative demand", "drying power"] },
+  { key: "awc", group: "ground", aka: ["AWC", "available water", "water holding capacity", "root zone water", "field capacity", "wilting point"] },
+  { key: "hydrologic_group", group: "ground", aka: ["hydrologic soil group", "HSG", "drainage", "runoff"] },
   { key: "normal", group: "sky", aka: ["normal band", "the grey band"] },
   { key: "daylight", group: "sky", aka: ["photoperiod", "daylight"] },
   { key: "spring_index", group: "sky", aka: ["first leaf", "first bloom"] },

@@ -73,3 +73,9 @@ export function stationKey(blockId: string): string {
 export function conditionsKey(blockId: string): string {
   return `conditions|${blockId}`;
 }
+
+/// What a plot's soil profile is filed under. Soil does not move with the
+/// week, so the key is the plot alone.
+export function soilKey(blockId: string): string {
+  return `soil|${blockId}`;
+}

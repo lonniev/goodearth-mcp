@@ -1216,6 +1216,9 @@ const words: Translation = {
   "views.pests.whatPest": "害虫",
   "views.todo.whatTask": "任务",
   "views.wildlife.whatWatch": "观察项",
+
+  // Soil profile and lab soil tests
+  "views.heatLedger.trend.soilProfile": "土壤",
 };
 
 export default words;

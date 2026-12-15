@@ -1252,6 +1252,9 @@ const words: Translation = {
   "views.pests.whatPest": "plaga",
   "views.todo.whatTask": "tarea",
   "views.wildlife.whatWatch": "vigilancia",
+
+  // Soil profile and lab soil tests
+  "views.heatLedger.trend.soilProfile": "Suelo",
 };
 
 export default words;

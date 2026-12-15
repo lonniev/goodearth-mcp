@@ -18,6 +18,7 @@ import { dryingLine } from "../lib/dryingLine";
 import PulseTile, { type Gauge } from "../components/PulseTile";
 import DryingStrip from "../components/DryingStrip";
 import WaterStrip from "../components/WaterStrip";
+import SoilProfileCard from "../components/SoilProfileCard";
 import { waterLine } from "../lib/waterLine";
 import { FACE, faceWord, onFace, stormWords, tendencyArrow } from "../lib/storm";
 import Term from "../components/Term";
@@ -34,9 +35,9 @@ import { useBlockItems } from "../lib/blockItems";
 import { useShare } from "../components/Share";
 import { ledgerSheet } from "../lib/exports";
 import { type AlmanacResult, type MeasureKey,
-  diseaseRisk, dryingWindow, frostWindow, soilTempProjection, taskList, waterBalance, type WaterBalanceResult, type PlotRef, type TaskRow, type DiseaseRiskResult, type DryingWindowResult, type FrostWindowResult, type SeasonCurveResult, type SoilWindowResult } from "../lib/mcp";
+  diseaseRisk, dryingWindow, frostWindow, soilTempProjection, taskList, waterBalance, type WaterBalanceResult, type PlotRef, type TaskRow, type DiseaseRiskResult, type DryingWindowResult, type FrostWindowResult, type SeasonCurveResult, type SoilWindowResult, type SoilProfileResult } from "../lib/mcp";
 import type { SavedRegion } from "../lib/regions";
-import { loadAlmanac, loadLedger } from "../lib/pageLoads";
+import { loadAlmanac, loadLedger, loadSoil } from "../lib/pageLoads";
 import { useTour } from "@tollbooth-dpyc/web/react";
 import { tour } from "../lib/tour/targets";
 import { languageLocale } from "@tollbooth-dpyc/web";
@@ -180,6 +181,18 @@ export default function HeatLedger({ region, onCost, onFrost, onView }: Props) {
     } catch { setWater(null); }
   }, [region]);
 
+  // The soil itself: kept on the server per plot, so a cheap read after the
+  // first. Hidden, like water, until the tool is priced and answers.
+  const [soilProfile, setSoilProfile] = useState<SoilProfileResult | null>(null);
+  const [soilProfileAt, setSoilProfileAt] = useState<Date | null>(null);
+  const runSoilProfile = useCallback(async () => {
+    try {
+      const r = await loadSoil(region.id);
+      if (!r.success) { setSoilProfile(null); return; }
+      setSoilProfile(r); setSoilProfileAt(new Date());
+    } catch { setSoilProfile(null); }
+  }, [region]);
+
   // Re-read whenever the active region changes — the whole app is scoped by it.
   //
   // The curve first, alone, and the trends after it lands. These five calls
@@ -192,10 +205,10 @@ export default function HeatLedger({ region, onCost, onFrost, onView }: Props) {
     void (async () => {
       await run();
       if (!live) return;
-      await Promise.all([runFrost(), runSoil(), runDisease(), runDrying(), runWater()]);
+      await Promise.all([runFrost(), runSoil(), runDisease(), runDrying(), runWater(), runSoilProfile()]);
     })();
     return () => { live = false; };
-  }, [run, runFrost, runSoil, runDisease, runDrying, runWater]);
+  }, [run, runFrost, runSoil, runDisease, runDrying, runWater, runSoilProfile]);
 
   // Every threshold the grower has entered is a GDD number, and where it meets
   // this curve is a date. The curve is already on the page, so this needs no
@@ -427,7 +440,7 @@ export default function HeatLedger({ region, onCost, onFrost, onView }: Props) {
           each and no word saying which was which. The heading used to be
           re-declared inside each block, guarded by which blocks came before
           it; one heading shown when any trend is, is the same thing plainly. */}
-      {(frost || soil || dryLine || sick) && (
+      {(frost || soil || dryLine || sick || water || soilProfile) && (
         <h2 className="figure mt-6 mb-1 text-[1.125rem] font-semibold" {...tour("ledger.trends")}>
           <span className="mr-0.5">🔔</span>{t("views.heatLedger.trends")}
         </h2>
@@ -479,8 +492,18 @@ export default function HeatLedger({ region, onCost, onFrost, onView }: Props) {
               <span>{waterLine(water, u.unit)}</span>
               <Term of="water" />
             </p>
-            <WaterStrip data={water} blockId={region.id} />
+            <WaterStrip data={water} blockId={region.id}
+              holdsMm={soilProfile?.column.awc_root_zone_mm.value ?? null} />
           </div>
+        </>
+      )}
+
+      {soilProfile && (
+        <>
+          <TrendLabel emoji="🟫" label={t("views.heatLedger.trend.soilProfile")}>
+            <Provenance tool="goodearth_soil_profile" at={soilProfileAt} onCost={onCost} />
+          </TrendLabel>
+          <SoilProfileCard data={soilProfile} />
         </>
       )}
 

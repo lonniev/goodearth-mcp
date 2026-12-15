@@ -9,6 +9,7 @@ import { CELL, ICON, IconButton, RowActions } from "./ui";
 import { cleanAliases, withAlias } from "../lib/aliases";
 import { saveBlock } from "../lib/saveBlock";
 import PlotStation from "./PlotStation";
+import SoilTestForm from "./SoilTestForm";
 import { listRegions, type SavedRegion } from "../lib/regions";
 import { allGroups, cleanPath, withGroup } from "../lib/plotGroups";
 import { useT } from "../i18n";
@@ -101,6 +102,13 @@ export default function PlotEditor({ plot, onDone }: {
       </p>
 
       <PlotStation block={plot.id} />
+
+      {/* Folded: a lab report arrives once a season, and the plot's name is
+          what this editor is opened for most days. */}
+      <details className="mt-3">
+        <summary className="min-h-9 cursor-pointer text-[0.6875rem] text-ink-soft">{t("ui.soilTestForm.title")}</summary>
+        <SoilTestForm block={plot.id} />
+      </details>
 
       <p className="mt-3 text-[0.6875rem] text-ink-soft">{t("ui.plotEditor.groups")}</p>
       {groups.length > 0 && (
