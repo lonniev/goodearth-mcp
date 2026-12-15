@@ -123,6 +123,7 @@ export const TOOL_ID: Record<string, string> = {
   goodearth_companions: "0bfd5920-12fa-5cff-aefb-466d9c0e2fd0",
   goodearth_sunlight: "64b04d3a-134c-5c42-85f6-e5a97eb3322d",
   goodearth_soil_profile: "ec8312b1-3c48-5ce8-bb59-aa0db5e9d912",
+  goodearth_record_soil_test: "3e5606a7-092b-56c1-bd04-656e73f1455b",
 };
 
 /// The fare for one of this operator's tools, by its runtime name. Null when

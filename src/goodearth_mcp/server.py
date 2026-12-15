@@ -269,6 +269,7 @@ PLANT_PROFILE_UUID         = "7add12a1-c3fb-5a1e-88c9-bd193a3baad2"
 LIFE_CYCLE_UUID            = "69c6b349-506a-5cb6-90da-31d2e581ca06"
 REFERENCE_REFRESH_UUID     = "466107e2-db81-5e65-a63a-a23bc19c2e21"
 SOIL_PROFILE_UUID          = "ec8312b1-3c48-5ce8-bb59-aa0db5e9d912"
+RECORD_SOIL_TEST_UUID      = "3e5606a7-092b-56c1-bd04-656e73f1455b"
 
 # A save with no id records a new row every time; a save with an id replaces
 # that row's payload. So it can overwrite, and repeating it can add more.
@@ -650,6 +651,14 @@ intent="Look up a plant's, pest's or animal's life cycle: every event a grower c
         title="Soil profile",
         behavior=READS_REMOTE,
         intent="The soil under a plot by depth — texture, pH, organic carbon, water it holds, drainage — from the USDA survey, or modelled where there is none",
+    ),
+    ToolIdentity(
+        tool_id=RECORD_SOIL_TEST_UUID,
+        capability="record_soil_test",
+        category="write",
+        title="Record a soil test",
+        behavior=SAVES,
+        intent="Record a lab soil test for a plot — pH, organic matter, P, K, CEC, nitrate — so it overrides the survey where it measured",
     ),
 ]
 
@@ -2661,7 +2670,7 @@ async def block_list(
 #: Item kinds the server writes and a grower does not, with what to use instead.
 _SERVER_KEPT_KINDS = {
     "soil_profile": "the soil profile is kept by goodearth_soil_profile from the soil survey, not saved by hand",
-    "soil_test": "soil tests are not accepted here yet",
+    "soil_test": "soil tests are recorded with goodearth_record_soil_test, which checks each figure",
 }
 
 
@@ -3763,6 +3772,108 @@ async def soil_profile(
             "error": f"The soil source did not answer: {exc}",
             "error_code": "upstream_unavailable",
         }
+
+
+def _lab_figure(name: str) -> Any:
+    return Field(description=name)
+
+
+@tool
+@runtime.paid_tool(RECORD_SOIL_TEST_UUID)
+async def record_soil_test(
+    block: Annotated[str, BLOCK_FIELD],
+    tested_on: Annotated[str, Field(description="YYYY-MM-DD the sample was taken.")] = "",
+    depth_cm: Annotated[
+        float | None,
+        Field(description="How deep the sample went from the surface, in cm (e.g. 15 for a 0–15 cm core; 6 in is 15 cm)."),
+    ] = None,
+    ph: Annotated[float | None, _lab_figure("pH in water, 3–11.")] = None,
+    om_pct: Annotated[float | None, _lab_figure("Organic matter, % by weight, 0–100.")] = None,
+    p_ppm: Annotated[float | None, _lab_figure("Phosphorus, mg/kg (ppm), as the lab reported it, 0–2000.")] = None,
+    k_ppm: Annotated[float | None, _lab_figure("Potassium, mg/kg (ppm), 0–5000.")] = None,
+    cec: Annotated[float | None, _lab_figure("Cation exchange capacity, cmol(+)/kg (= meq/100 g), 0–400.")] = None,
+    nitrate_ppm: Annotated[float | None, _lab_figure("Nitrate, mg/kg (ppm), 0–1000.")] = None,
+    test_id: Annotated[
+        str,
+        Field(description="The id of a test already recorded on this block, to correct it or retire it."),
+    ] = "",
+    retire: Annotated[
+        bool,
+        Field(description="Retire `test_id` instead of saving. It stays readable as history."),
+    ] = False,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Record a lab soil test for this ground, or correct or retire one.
+
+    A test is what THIS ground measured on the day it was sampled, so it
+    outranks the survey: `soil_profile` lays the latest result of each metric
+    over the depth bands the sample covers (a band counts when at least half
+    of it lies within `depth_cm`), marked `source: "measured"`. Organic matter
+    is shown as organic carbon (OM ÷ 1.724). P, K and nitrate are in neither
+    soil source and are reported beside the bands, flagged stale after 3 years
+    (P, K) or 30 days (nitrate).
+
+    Every figure is optional but at least one is needed. A figure out of its
+    honest range is refused, and nothing is charged.
+
+    Args:
+        block: The ground the sample came from — its id, its name, or an alias.
+        tested_on: The day the sample was taken.
+        depth_cm: The sampled depth from the surface, in cm.
+        test_id: An existing test to correct (with new figures) or retire.
+        retire: Retire `test_id` rather than save.
+    """
+    from goodearth_mcp import soil_profile as sp
+
+    found = await block_store.resolve(npub, block)
+    block_id = found["block_id"]
+    if block_id == block_store.EXAMPLE_BLOCK_ID:
+        raise block_store.BlockError("the worked example keeps no records — save your own block first")
+    tid = (test_id or "").strip()
+    try:
+        if tid:
+            live = await block_store.list_items(npub, block_id, "soil_test", page_size=block_store.MAX_PAGE_SIZE)
+            if tid not in {i.get("item_id") for i in live.get("items") or []}:
+                raise block_store.BlockError(f"there is no live soil test {tid!r} on {found.get('name') or block!r}")
+        if retire:
+            if not tid:
+                raise block_store.BlockError("name the test to retire with test_id")
+            retired = await block_store.retire_items(npub, [tid])
+            return {"success": True, "block_id": block_id, "block_name": found.get("name", ""),
+                    "test_id": tid, "retired_count": retired}
+
+        figures = {"ph": ph, "om_pct": om_pct, "p_ppm": p_ppm, "k_ppm": k_ppm,
+                   "cec": cec, "nitrate_ppm": nitrate_ppm}
+        item = {"tested_on": tested_on, "depth_cm": depth_cm,
+                **{k: v for k, v in figures.items() if v is not None},
+                **({"item_id": tid} if tid else {})}
+        saved = await block_store.save_items(npub, block_id, "soil_test", [item])
+    except OSError as exc:
+        logger.error("record_soil_test persistence failed: %s", exc)
+        return {
+            "success": False,
+            "error": "The record is unreachable right now — try again shortly.",
+            "error_code": "persistence_unavailable",
+        }
+
+    today = datetime.now(UTC).date().isoformat()
+    day = str(tested_on)[:10]
+    recorded = {k: v for k, v in figures.items() if v is not None}
+    return {
+        "success": True,
+        "block_id": block_id,
+        "block_name": found.get("name", ""),
+        "test_id": saved[0],
+        "tested_on": day,
+        "depth_cm": depth_cm,
+        "recorded": recorded,
+        "bands_covered": [f"{t}-{b}cm" for t, b in sp.bands_covered(float(depth_cm or 0))],
+        "stale": {m: sp.is_stale(m, day, today) for m in recorded if m in sp.STALE_AFTER_DAYS},
+        "note": (
+            "Recorded. goodearth_soil_profile now shows these results in place of the survey "
+            "for the bands this sample covers."
+        ),
+    }
 
 
 def main() -> None:

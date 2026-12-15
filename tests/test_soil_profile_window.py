@@ -287,3 +287,54 @@ async def test_a_soil_profile_cannot_be_saved_by_hand(plot):
     with pytest.raises(block_store.BlockError):
         await _bare(plot.block_item_save)(block="Lower field", kind="soil_profile",
                                           items=[{"bands": []}], npub=NPUB)
+
+
+# ── Lab tests ────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def resolves(monkeypatch):
+    async def resolve(npub, block):
+        return dict(FOUND)
+
+    monkeypatch.setattr(block_store, "resolve", resolve)
+
+
+async def test_a_recorded_test_shows_in_the_profile(plot, record, asked, resolves, monkeypatch):
+    real_save = record.save_items
+
+    async def save(npub, block_id, kind, items, **kw):
+        for it in items:
+            block_store.check_item_shape(kind, it)
+        return await real_save(npub, block_id, kind, items, **kw)
+
+    monkeypatch.setattr(block_store, "save_items", save)
+    rec = await _bare(plot.record_soil_test)(block="Lower field", tested_on="2026-04-02",
+                                             depth_cm=15, ph=6.6, p_ppm=25, npub=NPUB)
+    assert rec["success"] and rec["bands_covered"] == ["0-5cm", "5-15cm"]
+    out = await _bare(plot.soil_profile)(block="Lower field", npub=NPUB)
+    top = out["bands"][0]
+    assert top["ph_h2o"]["source"] == "measured" and top["ph_h2o"]["value"] == 6.6
+    assert out["bands"][2]["ph_h2o"]["source"] == "surveyed"
+    assert out["tests_applied"][0]["test_id"] == rec["test_id"]
+    assert out["column"]["lab"]["p_ppm"]["value"] == 25
+
+
+async def test_a_test_can_be_retired(plot, record, resolves):
+    record.rows.append({"item_id": "t9", "block_id": FOUND["block_id"], "kind": "soil_test",
+                        "tested_on": "2026-04-02", "depth_cm": 15, "ph": 6.0})
+    out = await _bare(plot.record_soil_test)(block="Lower field", test_id="t9", retire=True, npub=NPUB)
+    assert out["retired_count"] == 1 and record.retired == ["t9"]
+
+
+async def test_an_id_that_is_not_a_soil_test_here_is_refused(plot, record, resolves):
+    record.rows.append({"item_id": "p1", "block_id": FOUND["block_id"], "kind": "planting", "crop": "Zinnia"})
+    with pytest.raises(block_store.BlockError):
+        await _bare(plot.record_soil_test)(block="Lower field", test_id="p1", tested_on="2026-04-02",
+                                           depth_cm=15, ph=6.0, npub=NPUB)
+
+
+async def test_soil_tests_are_not_saved_through_block_item_save(plot):
+    with pytest.raises(block_store.BlockError, match="record_soil_test"):
+        await _bare(plot.block_item_save)(block="Lower field", kind="soil_test",
+                                          items=[{"tested_on": "2026-04-02", "depth_cm": 15, "ph": 6}], npub=NPUB)
