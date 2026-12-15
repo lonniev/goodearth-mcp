@@ -1322,3 +1322,154 @@ async def fetch_reverse_place(lat: float, lon: float) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise UpstreamError("Nominatim returned something other than an address")
     return payload
+
+
+# ── Soil: USDA Soil Data Access and ISRIC SoilGrids ──────────────────────
+#
+# Two soil sources, asked in that order and never blended (see soil_profile).
+# Neither goes through ``_get``: SDA is a POST of SQL, and SoilGrids must not be
+# retried — its fair-use policy is five calls a minute, and ``_get`` asks again
+# on a 429, which would spend the budget twice and earn the same refusal.
+
+_SDA = "https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest"
+_SOILGRIDS = "https://rest.isric.org/soilgrids/v2.0/properties/query"
+
+#: SSURGO map units are drawn at 1:12,000–1:63,360: the smallest is about
+#: 1–10 acres, call it 100 m across.
+SSURGO_RESOLUTION_M = 100
+SOILGRIDS_RESOLUTION_M = 250
+
+SSURGO_FEED = {"name": "USDA NRCS SSURGO (Soil Data Access)", "resolution_m": SSURGO_RESOLUTION_M}
+SOILGRIDS_FEED = {"name": "ISRIC SoilGrids 2.0 (REST, beta)", "resolution_m": SOILGRIDS_RESOLUTION_M}
+
+#: ISRIC's published fair use: 5 API calls per 1 minute period.
+SOILGRIDS_CALLS_PER_MINUTE = 5
+_soilgrids_calls: list[float] = []
+
+_SOILGRIDS_DEPTHS = ("0-5cm", "5-15cm", "15-30cm", "30-60cm", "60-100cm", "100-200cm")
+
+_SDA_HORIZONS = (
+    "SELECT c.cokey, c.compname, c.comppct_r, c.majcompflag, c.drainagecl, c.hydgrp, "
+    "h.chkey, h.hzname, h.hzdept_r, h.hzdepb_r, h.sandtotal_r, h.silttotal_r, h.claytotal_r, "
+    "h.om_r, h.ph1to1h2o_r, h.dbthirdbar_r, h.cec7_r, h.awc_r, h.frag3to10_r, h.fraggt10_r, s.saverest "
+    "FROM mapunit m "
+    "INNER JOIN legend l ON l.lkey = m.lkey "
+    "INNER JOIN sacatalog s ON s.areasymbol = l.areasymbol "
+    "INNER JOIN component c ON c.mukey = m.mukey "
+    "LEFT OUTER JOIN chorizon h ON h.cokey = c.cokey "
+    "WHERE m.mukey = '{mukey}' ORDER BY c.cokey, h.hzdept_r"
+)
+_SDA_FRAGMENTS = (
+    "SELECT f.chkey, f.fragvol_r, f.fragkind FROM chfrags f "
+    "INNER JOIN chorizon h ON h.chkey = f.chkey "
+    "INNER JOIN component c ON c.cokey = h.cokey "
+    "WHERE c.mukey = '{mukey}'"
+)
+_SDA_RESTRICTIONS = (
+    "SELECT r.cokey, r.reskind, r.resdept_r, r.resdepb_r FROM corestrictions r "
+    "INNER JOIN component c ON c.cokey = r.cokey "
+    "WHERE c.mukey = '{mukey}' ORDER BY r.cokey, r.resdept_r"
+)
+
+
+async def _sda(query: str) -> Any:
+    """One Soil Data Access query. ``{}`` is an empty answer, not a failure."""
+    client = _shared_client()
+    try:
+        resp = await client.post(_SDA, data={"query": query, "format": "JSON+COLUMNNAME"})
+        resp.raise_for_status()
+        text = resp.text.strip()
+        return {} if not text else resp.json()
+    except httpx.HTTPStatusError as exc:
+        raise UpstreamError(f"Soil Data Access returned HTTP {exc.response.status_code}") from exc
+    except httpx.HTTPError as exc:
+        raise UpstreamError(f"Soil Data Access unreachable: {_why(exc)}") from exc
+    except ValueError as exc:
+        raise UpstreamError("Soil Data Access returned malformed JSON") from exc
+
+
+async def fetch_ssurgo_point(lat: float, lon: float) -> dict[str, Any]:
+    """The survey's map unit at a point, with its components, horizons and more.
+
+    ``{"mukey": None}`` where the survey has no map unit — outside the US and
+    its territories, or a gap. Any failure to ASK raises: an outage is not a
+    gap, and must never be filled with the model.
+    """
+    from goodearth_mcp import soil_profile  # local: soil_profile is pure and imports nothing back
+
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise UpstreamError("a soil point must be a real latitude and longitude")
+    point = f"POINT({lon:.6f} {lat:.6f})"
+    found = await _sda(f"SELECT * FROM SDA_Get_Mukey_from_intersection_with_WktWgs84('{point}')")
+    try:
+        mukey = soil_profile.mukey_of(found)
+    except soil_profile.SoilProfileError as exc:
+        raise UpstreamError(str(exc)) from exc
+    if mukey is None:
+        return {"mukey": None, "_feed": dict(SSURGO_FEED)}
+    horizons, fragments, restrictions = await asyncio.gather(
+        _sda(_SDA_HORIZONS.format(mukey=mukey)),
+        _sda(_SDA_FRAGMENTS.format(mukey=mukey)),
+        _sda(_SDA_RESTRICTIONS.format(mukey=mukey)),
+    )
+    return {
+        "mukey": mukey,
+        "horizons": horizons,
+        "fragments": fragments,
+        "restrictions": restrictions,
+        "_feed": dict(SSURGO_FEED),
+    }
+
+
+def _soilgrids_budget(calls: int, now: float | None = None) -> None:
+    """Spend ``calls`` of the minute's fair-use budget, or refuse before asking."""
+    t = time.monotonic() if now is None else now
+    _soilgrids_calls[:] = [c for c in _soilgrids_calls if t - c < 60]
+    if len(_soilgrids_calls) + calls > SOILGRIDS_CALLS_PER_MINUTE:
+        wait = 60 - (t - _soilgrids_calls[0]) if _soilgrids_calls else 60
+        raise RateLimited(
+            f"SoilGrids allows {SOILGRIDS_CALLS_PER_MINUTE} calls a minute and this service has used them; "
+            f"ask again in about {max(1, round(wait))} s",
+            wait,
+        )
+    _soilgrids_calls.extend([t] * calls)
+
+
+async def _soilgrids_group(lat: float, lon: float, props: tuple[str, ...]) -> Any:
+    client = _shared_client()
+    params: list[tuple[str, str]] = [("lon", f"{lon:.5f}"), ("lat", f"{lat:.5f}")]
+    params += [("property", p) for p in props]
+    params += [("depth", d) for d in _SOILGRIDS_DEPTHS]
+    params += [("value", v) for v in ("mean", "Q0.05", "Q0.95")]
+    try:
+        resp = await client.get(_SOILGRIDS, params=params, timeout=_TIMEOUT)
+        resp.raise_for_status()
+        return resp.json()
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 429:
+            raise RateLimited("SoilGrids is rate-limiting this service (HTTP 429)") from exc
+        raise UpstreamError(f"SoilGrids returned HTTP {exc.response.status_code}") from exc
+    except httpx.HTTPError as exc:
+        raise UpstreamError(f"SoilGrids unreachable: {_why(exc)}") from exc
+    except ValueError as exc:
+        raise UpstreamError("SoilGrids returned malformed JSON") from exc
+
+
+async def fetch_soilgrids(lat: float, lon: float) -> dict[str, Any]:
+    """SoilGrids at a point, as a few short requests merged into one response.
+
+    The whole eleven-property, six-depth request took 176 s on the beta API;
+    three groups of three or four properties come back in about ten seconds
+    each and are asked side by side. No retry: a refusal is passed up, and the
+    fare with it.
+    """
+    from goodearth_mcp import soil_profile
+
+    groups = soil_profile.SOILGRIDS_GROUPS
+    _soilgrids_budget(len(groups))
+    bodies = await asyncio.gather(*(_soilgrids_group(lat, lon, g) for g in groups))
+    try:
+        merged = soil_profile.merge_soilgrids(list(bodies))
+    except soil_profile.SoilProfileError as exc:
+        raise UpstreamError(str(exc)) from exc
+    return {**merged, "_feed": dict(SOILGRIDS_FEED)}

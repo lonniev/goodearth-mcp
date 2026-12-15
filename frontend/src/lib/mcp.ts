@@ -122,6 +122,7 @@ export const TOOL_ID: Record<string, string> = {
   goodearth_calibration: "2e7c72db-e886-53be-b948-bcc97a57986d",
   goodearth_companions: "0bfd5920-12fa-5cff-aefb-466d9c0e2fd0",
   goodearth_sunlight: "64b04d3a-134c-5c42-85f6-e5a97eb3322d",
+  goodearth_soil_profile: "ec8312b1-3c48-5ce8-bb59-aa0db5e9d912",
 };
 
 /// The fare for one of this operator's tools, by its runtime name. Null when
@@ -1579,7 +1580,7 @@ export interface BlockListResult {
   error_code?: string;
 }
 
-export type ItemKind = "planting" | "pest" | "wildlife" | "observation" | "seed" | "station";
+export type ItemKind = "planting" | "pest" | "wildlife" | "observation" | "seed" | "station" | "soil_profile" | "soil_test";
 
 /// A plot lying inside another: smaller, with its centre within the other's
 /// outline. A roll-up reads these along with the plot asked for.

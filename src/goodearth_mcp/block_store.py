@@ -94,7 +94,10 @@ _BACKFILL_BATCH = 500
 #: A ``seed`` lot is scoped to neither: a packet bought for 2025 is still on the
 #: shelf in 2026, and filing it under a season would hide it from the next one.
 #: A ``station`` is the one FieldData station a plot reads its conditions from.
-KINDS = ("planting", "pest", "wildlife", "observation", "seed", "station")
+#: A ``soil_profile`` is the soil survey's (or model's) description of the
+#: ground under a block, kept one live row per block; a ``soil_test`` is a lab
+#: result the grower recorded. Neither belongs to a season: soil outlasts one.
+KINDS = ("planting", "pest", "wildlife", "observation", "seed", "station", "soil_profile", "soil_test")
 SEASON_KINDS = ("planting", "pest", "wildlife")
 
 MAX_NAME_LEN = 120
@@ -452,6 +455,22 @@ def lookup_key(npub: str, text: str) -> str:
         secret = getattr(_cipher, "_key", b"") or b""
     msg = f"{npub}|{norm(text)}".encode()
     return hmac.new(secret or b"goodearth-blind-index-v1", msg, hashlib.sha256).hexdigest()
+
+
+def point_key(npub: str, lat: float, lon: float) -> str:
+    """A keyed hash of a point, so a record can say WHERE without saying where.
+
+    The soil profile is kept per block and must be refetched when the block's
+    centre moves — but the clear coordinates of someone's field are the thing
+    this module seals. Rounded to 5 decimal degrees (about a metre, the same
+    rounding as ``Region.describe``) and keyed by the vault key and the npub,
+    like ``lookup_key``, so it cannot be reversed by trying every point.
+    """
+    secret = b""
+    if _cipher is not None:
+        secret = getattr(_cipher, "_key", b"") or b""
+    msg = f"{npub}|soil-point|{lat:.5f},{lon:.5f}".encode()
+    return hmac.new(secret or b"goodearth-blind-index-v1", msg, hashlib.sha256).hexdigest()[:32]
 
 
 # ── Blocks ───────────────────────────────────────────────────────────────
