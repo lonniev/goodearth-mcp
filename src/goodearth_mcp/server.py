@@ -107,6 +107,8 @@ from goodearth_mcp.planting_window import region_planting_window as planting_imp
 from goodearth_mcp.properties import OPERATOR_PROPERTIES, PATRON_PROPERTIES
 from goodearth_mcp.region import Region, RegionError, parse_region, ring_of
 from goodearth_mcp.soil import SoilError
+from goodearth_mcp.soil_profile_window import SoilProfileWindowError
+from goodearth_mcp.soil_profile_window import block_soil_profile as soil_profile_impl
 from goodearth_mcp.soil_window import SoilWindowError
 from goodearth_mcp.soil_window import region_soil_window as soil_window_impl
 from goodearth_mcp.suitability import SuitabilityError
@@ -266,6 +268,7 @@ HEAT_FOR_DAYS_UUID         = "0c226f02-0f9e-51bb-83f8-50b79344ee0a"
 PLANT_PROFILE_UUID         = "7add12a1-c3fb-5a1e-88c9-bd193a3baad2"
 LIFE_CYCLE_UUID            = "69c6b349-506a-5cb6-90da-31d2e581ca06"
 REFERENCE_REFRESH_UUID     = "466107e2-db81-5e65-a63a-a23bc19c2e21"
+SOIL_PROFILE_UUID          = "ec8312b1-3c48-5ce8-bb59-aa0db5e9d912"
 
 # A save with no id records a new row every time; a save with an id replaces
 # that row's payload. So it can overwrite, and repeating it can add more.
@@ -639,6 +642,14 @@ intent="Look up a plant's, pest's or animal's life cycle: every event a grower c
         title="A plot's current conditions",
         behavior=READS_REMOTE,
         intent="What the plot's FieldData station reports right now",
+    ),
+    ToolIdentity(
+        tool_id=SOIL_PROFILE_UUID,
+        capability="soil_profile",
+        category="read",
+        title="Soil profile",
+        behavior=READS_REMOTE,
+        intent="The soil under a plot by depth — texture, pH, organic carbon, water it holds, drainage — from the USDA survey, or modelled where there is none",
     ),
 ]
 
@@ -2647,6 +2658,13 @@ async def block_list(
     }
 
 
+#: Item kinds the server writes and a grower does not, with what to use instead.
+_SERVER_KEPT_KINDS = {
+    "soil_profile": "the soil profile is kept by goodearth_soil_profile from the soil survey, not saved by hand",
+    "soil_test": "soil tests are not accepted here yet",
+}
+
+
 @tool
 @runtime.paid_tool(BLOCK_ITEM_SAVE_UUID)
 async def block_item_save(
@@ -2690,6 +2708,10 @@ async def block_item_save(
     A whole batch in one call, because an afternoon in the field produces
     several notes at once and each one should not be its own fare.
     """
+    # The soil profile is the survey's, kept by goodearth_soil_profile; a row
+    # written here would be served as surveyed ground it never surveyed.
+    if (kind or "").strip().lower() in _SERVER_KEPT_KINDS:
+        raise block_store.BlockError(_SERVER_KEPT_KINDS[(kind or "").strip().lower()])
     try:
         found = await block_store.resolve(npub, block)
         saved = await block_store.save_items(
@@ -3687,6 +3709,60 @@ async def life_cycle(
     except (httpx.HTTPError, OSError) as exc:
         logger.warning("life_cycle failed: %s", type(exc).__name__)
         raise LifeCycleError("The reference did not answer; nothing was charged.") from exc
+
+
+@tool
+@runtime.paid_tool(SOIL_PROFILE_UUID)
+async def soil_profile(
+    block: Annotated[str, BLOCK_FIELD],
+    refresh: Annotated[
+        bool,
+        Field(description=(
+            "Ask the source again instead of serving the kept profile. Taken at most "
+            "once every 30 days for a block whose centre has not moved."
+        )),
+    ] = False,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """The soil under this ground, by depth, and where every number came from.
+
+    Answers "what soil is this?". Six GlobalSoilMap depth bands (0–5, 5–15,
+    15–30, 30–60, 60–100, 100–200 cm), each with sand, silt and clay (% by
+    mass), the USDA texture class, pH in water, organic carbon (%), bulk
+    density (g/cm³), CEC (cmol(+)/kg), coarse fragments (% by volume),
+    available water capacity (cm³/cm³) and total nitrogen (g/kg). For the
+    whole column: drainage class, hydrologic group, depth to a restrictive
+    layer (cm) and the water the first metre holds between field capacity and
+    wilting point (`awc_root_zone_mm`).
+
+    From the USDA NRCS soil survey (SSURGO) where it maps the block's centre —
+    `coverage: "surveyed"`, the dominant component of the map unit. Where the
+    survey has no map unit (outside the US, or a gap), from ISRIC SoilGrids —
+    `coverage: "modeled"`: a 250 m model, not measured on this ground, with a
+    5–95% range on each value. Open water or rock is the survey's answer, not
+    a gap, and gets no model in its place.
+
+    Every value is `{value, source, derived, p05, p95, as_of, reason}`; a null
+    always says why. Units are metric on the wire whatever the grower's
+    display preference. The profile is kept on the block and asked again only
+    when the block's centre moves, or on `refresh` once 30 days have passed.
+
+    Args:
+        block: The ground to answer for — its id, its name, or an alias.
+        refresh: Ask the source again rather than serve the kept profile.
+    """
+    parsed, found = await _block_region(npub, block)
+    try:
+        return await soil_profile_impl(npub, parsed, found, refresh=bool(refresh))
+    except SoilProfileWindowError as exc:
+        return {"success": False, "error": str(exc), "error_code": "upstream_unreadable"}
+    except (sources.UpstreamError, OSError) as exc:
+        logger.warning("soil_profile failed: %s", exc)
+        return {
+            "success": False,
+            "error": f"The soil source did not answer: {exc}",
+            "error_code": "upstream_unavailable",
+        }
 
 
 def main() -> None:
