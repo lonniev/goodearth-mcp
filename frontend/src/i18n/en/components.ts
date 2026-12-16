@@ -963,6 +963,11 @@ const words = {
   "ui.soilTestForm.needsDepth": "Say how deep the sample went.",
   "ui.soilTestForm.needsResult": "Fill in at least one result.",
   "ui.soilTestForm.notNumber": "{{field}} needs a number.",
+  "ui.soilNote.adjusted": "adjusted for your soil",
+  "ui.soilNote.water": "The root zone is about {{pct}}% full, which lasts roughly {{days}} days at the past week's ET₀ without rain (assuming it was full two weeks ago).",
+  "ui.soilNote.waterNoDays": "The root zone is about {{pct}}% full (assuming it was full two weeks ago).",
+  "ui.soilNote.disease": "Slow-draining soil here: wet spells last longer than the weather alone shows.",
+  "ui.soilNote.sowing": "Slow-draining soil here stays wet longer after spring rain, so early direct-sown seed sits in cold, wet ground for longer.",
 };
 
 export default words;

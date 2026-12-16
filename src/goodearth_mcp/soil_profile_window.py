@@ -236,3 +236,36 @@ async def block_soil_profile(
                   cached=False, next_refresh_on=(now + REFRESH_FLOOR).date().isoformat(),
                   tests=tests, today=today)
 
+
+
+async def kept_site(
+    npub: str, found: dict[str, Any], region: Region | None = None, *, now: datetime | None = None,
+) -> tuple[dict[str, Any] | None, str]:
+    """The kept profile's figures for the other tools, or why there are none.
+
+    Reads the record only: a weather tool must never add a soil-survey call.
+    Never raises — soil is an addition to those answers, and a record that
+    cannot be read must not take a forecast down with it.
+    """
+    from goodearth_mcp import soil_inputs
+    from goodearth_mcp.region import parse_region
+
+    now = now or datetime.now(UTC)
+    block_id = str(found.get("block_id") or "")
+    try:
+        if region is None:
+            region = parse_region(found.get("geometry") or {})
+        point = block_store.point_key(npub, region.centroid.lat, region.centroid.lon)
+        kept = _example_memo.get(point) if block_id == block_store.EXAMPLE_BLOCK_ID else await _kept(npub, block_id)
+        if kept is None:
+            return None, soil_inputs.NO_PROFILE
+        if kept.get("point_hash") != point:
+            return None, soil_inputs.OUT_OF_DATE
+        tests = await soil_tests(npub, block_id)
+        profile = sp.apply_tests(kept, tests, now.date().isoformat())[0] if tests else kept
+    except Exception as exc:  # noqa: BLE001 — soil must not take a forecast down
+        logger.warning("soil for another tool: unreadable (%s: %s)", type(exc).__name__, exc)
+        return None, soil_inputs.UNREADABLE
+    if profile.get("coverage") == "none" or (not profile.get("is_soil") and not tests):
+        return None, soil_inputs.NO_SOIL
+    return soil_inputs.site(profile), ""

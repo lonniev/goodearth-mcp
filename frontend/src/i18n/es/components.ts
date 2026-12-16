@@ -807,6 +807,11 @@ const words: Translation = {
   "ui.soilTestForm.needsDepth": "Indica a qué profundidad llegó la muestra.",
   "ui.soilTestForm.needsResult": "Llena al menos un resultado.",
   "ui.soilTestForm.notNumber": "{{field}} necesita un número.",
+  "ui.soilNote.adjusted": "ajustado a tu suelo",
+  "ui.soilNote.water": "La zona de raíces está a un {{pct}}% de su capacidad, que dura unos {{days}} días al ET₀ de la última semana sin lluvia (suponiendo que estaba llena hace dos semanas).",
+  "ui.soilNote.waterNoDays": "La zona de raíces está a un {{pct}}% de su capacidad (suponiendo que estaba llena hace dos semanas).",
+  "ui.soilNote.disease": "Aquí el suelo drena despacio: los periodos húmedos duran más de lo que muestra el clima por sí solo.",
+  "ui.soilNote.sowing": "Aquí el suelo drena despacio y sigue húmedo más tiempo tras la lluvia de primavera, así que la semilla sembrada directo y temprano pasa más tiempo en tierra fría y mojada.",
 };
 
 export default words;
