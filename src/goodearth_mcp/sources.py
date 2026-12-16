@@ -31,7 +31,9 @@ so it cannot see the running season at all.
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
+import math
 import random
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -40,6 +42,7 @@ from urllib.parse import urlsplit
 
 import httpx
 import numpy as np
+import tifffile
 
 from goodearth_mcp import rasters
 
@@ -1341,6 +1344,29 @@ SOILGRIDS_RESOLUTION_M = 250
 
 SSURGO_FEED = {"name": "USDA NRCS SSURGO (Soil Data Access)", "resolution_m": SSURGO_RESOLUTION_M}
 SOILGRIDS_FEED = {"name": "ISRIC SoilGrids 2.0 (REST, beta)", "resolution_m": SOILGRIDS_RESOLUTION_M}
+SOILGRIDS_WCS_FEED = {"name": "ISRIC SoilGrids 2.0 (WCS)", "resolution_m": SOILGRIDS_RESOLUTION_M}
+
+#: ISRIC's map server: one WCS service per property, named by its map file
+#: (docs.isric.org/globaldata/soilgrids/wcs.html, WCS_from_Python.html).
+_SOILGRIDS_WCS = "https://maps.isric.org/mapserv"
+#: Coverages asked of the WCS service at a point. Water content is read as the
+#: mean only: available water is a difference of means and carries no range.
+SOILGRIDS_WCS_STATS: dict[str, tuple[str, ...]] = {
+    **{p: ("mean", "Q0.05", "Q0.95") for p in
+       ("bdod", "cec", "cfvo", "nitrogen", "clay", "sand", "silt", "phh2o", "soc")},
+    "wv0033": ("mean",),
+    "wv1500": ("mean",),
+}
+#: SoilGrids' native grid, Interrupted Goode Homolosine in metres, named as
+#: ISRIC's WCS examples name it. Subsetting in it means no reprojection.
+SOILGRIDS_CRS = "http://www.opengis.net/def/crs/EPSG/0/152160"
+#: Half the side of the box asked around the projected point, in metres: one
+#: 250 m cell each way, so the cell under the point is always inside it.
+_WCS_HALF_M = 250
+#: Requests to ISRIC's map server in flight at once.
+_WCS_IN_FLIGHT = 6
+#: SoilGrids' integer no-data value, used when a GeoTIFF does not name its own.
+SOILGRIDS_NODATA = -32768
 
 #: ISRIC's published fair use: 5 API calls per 1 minute period.
 SOILGRIDS_CALLS_PER_MINUTE = 5
@@ -1472,4 +1498,96 @@ async def fetch_soilgrids(lat: float, lon: float) -> dict[str, Any]:
         merged = soil_profile.merge_soilgrids(list(bodies))
     except soil_profile.SoilProfileError as exc:
         raise UpstreamError(str(exc)) from exc
+    if not merged["properties"]["layers"]:
+        # A paused service can answer 200 with a notice and no soil in it;
+        # that is not an answer about this ground.
+        raise UpstreamError("SoilGrids REST answered with no soil layers")
     return {**merged, "_feed": dict(SOILGRIDS_FEED)}
+
+
+def wcs_pixel(raw: bytes, x: float, y: float) -> float | None:
+    """The cell of a SoilGrids WCS GeoTIFF under (x, y), or None where it holds no data.
+
+    (x, y) is in the GeoTIFF's own coordinates; its tie point and pixel scale
+    place the cell. Raises ``UpstreamError`` for anything that is not a
+    GeoTIFF holding that point: the map server answers a bad request with an
+    XML exception and HTTP 200.
+    """
+    if raw[:4] not in (b"II*\x00", b"MM\x00*"):
+        head = raw[:200].decode("utf-8", "replace")
+        raise UpstreamError(f"SoilGrids WCS answered with no GeoTIFF: {head.strip()[:120]}")
+    try:
+        with tifffile.TiffFile(io.BytesIO(raw)) as tf:
+            page = tf.pages[0]
+            arr = np.asarray(page.asarray())
+            tags = page.tags
+            nodata_tag = tags.get(42113)  # GDAL_NODATA
+            nodata = float(str(nodata_tag.value).strip("\x00 ")) if nodata_tag is not None else SOILGRIDS_NODATA
+            scale = tags.get(33550)  # ModelPixelScale
+            tie = tags.get(33922)  # ModelTiepoint
+            scale_v = tuple(scale.value) if scale is not None else None
+            tie_v = tuple(tie.value) if tie is not None else None
+    except (tifffile.TiffFileError, ValueError, IndexError) as exc:
+        raise UpstreamError(f"SoilGrids WCS answered with an unreadable GeoTIFF: {exc}") from exc
+    if arr.ndim == 3 and arr.shape[0] == 1:
+        arr = arr[0]
+    if arr.ndim != 2 or arr.size == 0:
+        raise UpstreamError(f"SoilGrids WCS answered with a GeoTIFF of shape {arr.shape}, not one band")
+    if scale_v is None or tie_v is None:
+        raise UpstreamError("SoilGrids WCS answered with a GeoTIFF that says nothing of where it lies")
+    i, j, _k, tx, ty = tie_v[:5]
+    col = math.floor((x - tx) / scale_v[0] + i)
+    row = math.floor((ty - y) / scale_v[1] + j)
+    if not (0 <= row < arr.shape[0] and 0 <= col < arr.shape[1]):
+        raise UpstreamError("SoilGrids WCS answered with cells that do not cover the point")
+    v = float(arr[row, col])
+    return None if v == nodata or math.isnan(v) else v
+
+
+async def _soilgrids_wcs_cell(
+    x: float, y: float, prop: str, depth: str, stat: str, gate: asyncio.Semaphore,
+) -> float | None:
+    """One coverage's cell under the point (x, y), in Goode Homolosine metres.
+
+    The request is ISRIC's own documented WCS 2.0.1 GetCoverage: a subset in
+    the native grid, answered in it, so no cell is resampled.
+    """
+    params = [
+        ("map", f"/map/{prop}.map"),
+        ("SERVICE", "WCS"), ("VERSION", "2.0.1"), ("REQUEST", "GetCoverage"),
+        ("COVERAGEID", f"{prop}_{depth}_{stat}"),
+        ("FORMAT", "GEOTIFF_INT16"),
+        ("SUBSET", f"X({x - _WCS_HALF_M:.0f},{x + _WCS_HALF_M:.0f})"),
+        ("SUBSET", f"Y({y - _WCS_HALF_M:.0f},{y + _WCS_HALF_M:.0f})"),
+        ("SUBSETTINGCRS", SOILGRIDS_CRS),
+        ("OUTPUTCRS", SOILGRIDS_CRS),
+    ]
+    async with gate:
+        try:
+            resp = await _shared_client().get(_SOILGRIDS_WCS, params=params, timeout=_TIMEOUT)
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 429:
+                raise RateLimited("SoilGrids WCS is rate-limiting this service (HTTP 429)") from exc
+            raise UpstreamError(f"SoilGrids WCS returned HTTP {exc.response.status_code}") from exc
+        except httpx.HTTPError as exc:
+            raise UpstreamError(f"SoilGrids WCS unreachable: {_why(exc)}") from exc
+    return wcs_pixel(resp.content, x, y)
+
+
+async def fetch_soilgrids_wcs(lat: float, lon: float) -> dict[str, Any]:
+    """SoilGrids at a point from ISRIC's WCS map server, shaped as the REST answer.
+
+    One small GetCoverage per property, depth and statistic, a few at a time.
+    The rasters are the ones the REST service reads, in the same mapped units,
+    so the same reader applies. Any one request that fails fails the whole
+    fetch, and the fare comes back: half a profile is not offered as a profile.
+    """
+    from goodearth_mcp import goode, soil_profile
+
+    x, y = goode.forward(lon, lat)
+    gate = asyncio.Semaphore(_WCS_IN_FLIGHT)
+    asks = [(p, d, st) for p, stats in SOILGRIDS_WCS_STATS.items() for d in _SOILGRIDS_DEPTHS for st in stats]
+    values = await asyncio.gather(*(_soilgrids_wcs_cell(x, y, p, d, st, gate) for p, d, st in asks))
+    body = soil_profile.soilgrids_body(dict(zip(asks, values, strict=True)))
+    return {**body, "_feed": dict(SOILGRIDS_WCS_FEED)}
