@@ -487,6 +487,24 @@ def merge_soilgrids(bodies: list[Any]) -> dict[str, Any]:
     return {"type": "Feature", "properties": {"layers": layers}}
 
 
+def soilgrids_body(values: dict[tuple[str, str, str], float | None]) -> dict[str, Any]:
+    """Cells read one by one (from WCS) as a REST properties answer.
+
+    ``values`` maps ``(property, "0-5cm", "mean"|"Q0.05"|"Q0.95")`` to the
+    raster's integer in mapped units, or None where it holds no data. The
+    rasters are the REST service's own, so each layer carries the same
+    d_factor and the same reader takes it.
+    """
+    layers: dict[str, dict[str, dict[str, Any]]] = {}
+    for (prop, depth, stat), v in values.items():
+        layers.setdefault(prop, {}).setdefault(depth, {})[stat] = v
+    return {"type": "Feature", "properties": {"layers": [
+        {"name": prop, "unit_measure": {"d_factor": SOILGRIDS_D_FACTOR.get(prop)},
+         "depths": [{"label": d, "values": vals} for d, vals in depths.items()]}
+        for prop, depths in layers.items()
+    ]}}
+
+
 def _soilgrids_layers(body: Any) -> dict[str, dict[str, dict[str, Any]]]:
     """``{property: {"0-5cm": values}}``, after checking each d_factor."""
     if not isinstance(body, dict):
@@ -506,8 +524,12 @@ def _soilgrids_layers(body: Any) -> dict[str, dict[str, dict[str, Any]]]:
     return out
 
 
-def soilgrids_profile(body: Any) -> dict[str, Any]:
-    """A modelled profile from a SoilGrids properties query (merged if split)."""
+def soilgrids_profile(body: Any, service: str = "rest") -> dict[str, Any]:
+    """A modelled profile from a SoilGrids properties query (merged if split).
+
+    ``service`` names how it was read — ``"rest"`` or ``"wcs"`` — so the
+    answer can name the feed; the figures are the same model either way.
+    """
     layers = _soilgrids_layers(body)
 
     def read(prop: str, label: str, scale: float, places: int) -> dict[str, Any]:
@@ -572,6 +594,7 @@ def soilgrids_profile(body: Any) -> dict[str, Any]:
     return {
         "coverage": MODELED if any_value else "none",
         "source": "soilgrids",
+        "soilgrids_service": service,
         "mukey": None,
         "as_of": None,
         "is_soil": any_value,

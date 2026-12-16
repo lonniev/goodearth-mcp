@@ -3764,7 +3764,8 @@ async def soil_profile(
     From the USDA NRCS soil survey (SSURGO) where it maps the block's centre —
     `coverage: "surveyed"`, the dominant component of the map unit. Where the
     survey has no map unit (outside the US, or a gap), from ISRIC SoilGrids —
-    `coverage: "modeled"`: a 250 m model, not measured on this ground, with a
+    its REST service, or the same maps from its WCS map server when REST does
+    not answer; `sources` names which — `coverage: "modeled"`: a 250 m model, not measured on this ground, with a
     5–95% range on each value. Open water or rock is the survey's answer, not
     a gap, and gets no model in its place.
 

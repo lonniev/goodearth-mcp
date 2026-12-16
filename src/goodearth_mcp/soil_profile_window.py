@@ -66,8 +66,16 @@ def _feeds(profile: dict[str, Any]) -> list[dict[str, Any]]:
             "citation": sp.SSURGO_CITATION,
             "license": "public domain (US Government work)",
         })
+        wcs = profile.get("soilgrids_service") == "wcs"
+        if wcs:
+            out.append({
+                **sources.SOILGRIDS_FEED,
+                "role": "asked second; did not answer",
+                "citation": sp.SOILGRIDS_CITATION,
+                "license": "CC BY 4.0",
+            })
         out.append({
-            **sources.SOILGRIDS_FEED,
+            **(sources.SOILGRIDS_WCS_FEED if wcs else sources.SOILGRIDS_FEED),
             "role": f"modelled soil properties by depth — {sp.MODELED_NOTE}",
             "citation": sp.SOILGRIDS_CITATION,
             "license": "CC BY 4.0",
@@ -83,6 +91,12 @@ def _feeds(profile: dict[str, Any]) -> list[dict[str, Any]]:
 async def fetch_profile(lat: float, lon: float) -> dict[str, Any]:
     """Ask the survey, and the model only where the survey has no map unit.
 
+    The survey first: where it answers — open water and rock included — its
+    answer stands, and where it cannot be asked the fetch fails rather than
+    putting a model in its place. Where it has no map unit, SoilGrids' REST
+    service; where that does not answer (it was paused on 2026-12-15), the
+    same SoilGrids maps from ISRIC's WCS map server.
+
     Raises ``sources.UpstreamError`` when a source cannot be asked, and
     ``SoilProfileWindowError`` when it answers with something unreadable.
     """
@@ -93,8 +107,11 @@ async def fetch_profile(lat: float, lon: float) -> dict[str, Any]:
                 surveyed.get("horizons"), surveyed.get("fragments"), surveyed.get("restrictions"),
                 mukey=surveyed["mukey"],
             )
-        modeled = await sources.fetch_soilgrids(lat, lon)
-        return sp.soilgrids_profile(modeled)
+        try:
+            return sp.soilgrids_profile(await sources.fetch_soilgrids(lat, lon))
+        except (sources.UpstreamError, sp.SoilProfileError) as exc:
+            logger.info("SoilGrids REST did not answer (%s); asking its WCS service", exc)
+        return sp.soilgrids_profile(await sources.fetch_soilgrids_wcs(lat, lon), service="wcs")
     except sp.SoilProfileError as exc:
         raise SoilProfileWindowError(f"the soil source answered with something unreadable: {exc}") from exc
 
