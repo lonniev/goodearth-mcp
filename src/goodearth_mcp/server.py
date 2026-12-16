@@ -63,6 +63,7 @@ from goodearth_mcp import (
     season,
     seasons,
     soil_inputs,
+    soil_units,
     sources,
     task_store,
 )
@@ -859,6 +860,35 @@ async def _block_region(npub: str, block: str) -> tuple[Region, dict[str, Any]]:
     return region, found
 
 
+async def _unit_system(npub: str, asked: str = "") -> str:
+    """US or metric for a soil answer: what the caller asked, else the grower's ``units``.
+
+    An ask that is neither raises, so the fare is refunded. A preference that
+    cannot be read falls back to the property's own default, US.
+    """
+    if asked:
+        return soil_units.system_of(asked)
+    pref: Any = "F"
+    if npub:
+        try:
+            stored = await (await runtime.property_store()).values(npub, cached=True)
+            pref = (stored.get("units") or ("F", ""))[0]
+        except Exception as exc:  # noqa: BLE001 — a preference must not take a tool down
+            logger.info("units property unreadable (%s)", exc)
+    try:
+        return soil_units.system_of(pref)
+    except soil_units.UnitsError:
+        return soil_units.US
+
+
+async def _in_grower_units(npub: str, answer: dict[str, Any]) -> dict[str, Any]:
+    """A tool's ``soil`` block in the grower's units; asks the preference only when soil was used."""
+    soil = answer.get("soil")
+    if not (isinstance(soil, dict) and soil.get("used")):
+        return answer
+    return soil_units.soil_block(answer, await _unit_system(npub))
+
+
 async def _reader_zone(npub: str, region: Region | None) -> str | None:
     """The zone this patron reads in: their chosen one, else their ground's.
 
@@ -1138,7 +1168,7 @@ async def soil_temp_projection(
 
     try:
         answer = await soil_window_impl(parsed, threshold, direction, band)
-        return soil_inputs.sowing(answer, *await kept_soil(npub, found, parsed))
+        return await _in_grower_units(npub, soil_inputs.sowing(answer, *await kept_soil(npub, found, parsed)))
     except (SoilWindowError, SoilError) as exc:
         return {"success": False, "error": str(exc), "error_code": "invalid_request"}
     except (sources.UpstreamError, OSError) as exc:
@@ -1880,7 +1910,9 @@ async def crop_suitability(
         wanted = [soil_inputs.requirements(c, ("crop", "name")) for c in crops or []]
         answer = await suitability_impl(parsed, crops)
         site, why = await kept_soil(npub, found, parsed) if any(wanted) else (None, soil_inputs.NO_REQUIREMENT)
-        return soil_inputs.judge_rows(answer, "crops", "crop", list(crops or []), ("crop", "name"), site, why)
+        system = await _unit_system(npub) if site else soil_units.METRIC
+        return soil_units.soil_block(soil_inputs.judge_rows(
+            answer, "crops", "crop", list(crops or []), ("crop", "name"), site, why, system=system), system)
     except (SuitabilityWindowError, SuitabilityError, soil_inputs.SoilRequirementError) as exc:
         return {"success": False, "error": str(exc), "error_code": "invalid_request"}
     except (sources.UpstreamError, OSError) as exc:
@@ -1944,7 +1976,9 @@ async def tree_suitability(
         wanted = [soil_inputs.requirements(t, ("tree", "crop", "name")) for t in trees or []]
         answer = await tree_window_impl(parsed, trees)
         site, why = await kept_soil(npub, found, parsed) if any(wanted) else (None, soil_inputs.NO_REQUIREMENT)
-        return soil_inputs.judge_rows(answer, "trees", "tree", list(trees or []), ("tree", "crop", "name"), site, why)
+        system = await _unit_system(npub) if site else soil_units.METRIC
+        return soil_units.soil_block(soil_inputs.judge_rows(
+            answer, "trees", "tree", list(trees or []), ("tree", "crop", "name"), site, why, system=system), system)
     except (PerennialWindowError, PerennialError, soil_inputs.SoilRequirementError) as exc:
         return {"success": False, "error": str(exc), "error_code": "invalid_request"}
     except (sources.UpstreamError, OSError) as exc:
@@ -2386,7 +2420,7 @@ async def planting_window(
 
     try:
         answer = await planting_impl(parsed, crops)
-        return soil_inputs.sowing(answer, *await kept_soil(npub, found, parsed))
+        return await _in_grower_units(npub, soil_inputs.sowing(answer, *await kept_soil(npub, found, parsed)))
     except (PlantingWindowError, PlantingError) as exc:
         return {"success": False, "error": str(exc), "error_code": "invalid_request"}
     except (sources.UpstreamError, OSError) as exc:
@@ -2929,7 +2963,7 @@ async def disease_risk(
 
     try:
         answer = await disease_impl(parsed, models, season=season)
-        return soil_inputs.disease(answer, *await kept_soil(npub, found, parsed))
+        return await _in_grower_units(npub, soil_inputs.disease(answer, *await kept_soil(npub, found, parsed)))
     except (DiseaseWindowError, DiseaseError) as exc:
         return {"success": False, "error": str(exc), "error_code": "invalid_request"}
     except (sources.UpstreamError, OSError) as exc:
@@ -3421,7 +3455,8 @@ async def plot_conditions(
         "read_at": read_at,
         "source": "FieldData",
     }
-    return soil_inputs.probe(out, *await kept_soil(_named_npub(npub), found))
+    owner = _named_npub(npub)
+    return await _in_grower_units(owner, soil_inputs.probe(out, *await kept_soil(owner, found)))
 
 
 # ---------------------------------------------------------------------------
@@ -3460,7 +3495,9 @@ async def water_balance(
 
     try:
         answer = await water_impl(parsed)
-        return soil_inputs.water(answer, *await kept_soil(npub, found, parsed))
+        site, why = await kept_soil(npub, found, parsed)
+        system = await _unit_system(npub) if site else soil_units.METRIC
+        return soil_units.soil_block(soil_inputs.water(answer, site, why, system=system), system)
     except WaterWindowError as exc:
         return {"success": False, "error": str(exc), "error_code": "upstream_unreadable"}
     except (sources.UpstreamError, OSError) as exc:
@@ -3748,6 +3785,13 @@ async def soil_profile(
             "once every 30 days for a block whose centre has not moved."
         )),
     ] = False,
+    units: Annotated[
+        str,
+        Field(description=(
+            '"US" (inches, lb/ft³) or "metric" (cm, mm, g/cm³). Leave it out for the '
+            "grower's own units preference."
+        )),
+    ] = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """The soil under this ground, by depth, and where every number came from.
@@ -3769,17 +3813,26 @@ async def soil_profile(
     a gap, and gets no model in its place.
 
     Every value is `{value, source, derived, p05, p95, as_of, reason}`; a null
-    always says why. Units are metric on the wire whatever the grower's
-    display preference. The profile is kept on the block and asked again only
+    always says why. The profile is kept on the block and asked again only
     when the block's centre moves, or on `refresh` once 30 days have passed.
+
+    Figures come back in the grower's units preference, or in `units`. The
+    figures above are the metric ones; in US units depths are inches and the
+    root zone's water is inches of water, with the keys renamed to match
+    (`top_in`, `restrictive_depth_in`, `awc_root_zone_in`), and bulk density is
+    lb/ft³. `unit_system` and the `units` map say which. Band labels stay in cm
+    because they name the GlobalSoilMap bands.
 
     Args:
         block: The ground to answer for — its id, its name, or an alias.
         refresh: Ask the source again rather than serve the kept profile.
+        units: "US" or "metric"; leave it out for the grower's preference.
     """
+    system = await _unit_system(npub, units)
     parsed, found = await _block_region(npub, block)
     try:
-        return await soil_profile_impl(npub, parsed, found, refresh=bool(refresh))
+        return soil_units.profile(
+            await soil_profile_impl(npub, parsed, found, refresh=bool(refresh)), system)
     except SoilProfileWindowError as exc:
         return {"success": False, "error": str(exc), "error_code": "upstream_unreadable"}
     except (sources.UpstreamError, OSError) as exc:
@@ -3831,7 +3884,9 @@ async def record_soil_test(
     (P, K) or 30 days (nitrate).
 
     Every figure is optional but at least one is needed. A figure out of its
-    honest range is refused, and nothing is charged.
+    honest range is refused, and nothing is charged. The depth is given in cm
+    as labs report it; the reply gives it back in the grower's units
+    (`depth_in` for US units) and says which in `unit_system`.
 
     Args:
         block: The ground the sample came from — its id, its name, or an alias.
@@ -3876,7 +3931,7 @@ async def record_soil_test(
     today = datetime.now(UTC).date().isoformat()
     day = str(tested_on)[:10]
     recorded = {k: v for k, v in figures.items() if v is not None}
-    return {
+    return soil_units.test_answer({
         "success": True,
         "block_id": block_id,
         "block_name": found.get("name", ""),
@@ -3890,7 +3945,7 @@ async def record_soil_test(
             "Recorded. goodearth_soil_profile now shows these results in place of the survey "
             "for the bands this sample covers."
         ),
-    }
+    }, await _unit_system(npub))
 
 
 def main() -> None:
