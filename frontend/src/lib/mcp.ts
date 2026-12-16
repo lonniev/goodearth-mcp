@@ -596,9 +596,13 @@ export interface SoilAddition {
     caution?: string;
     pct_full?: number;
     days_to_empty?: number | null;
+    /// The figures below come in the grower's units preference: the `_mm`
+    /// key in metric, the `_in` key in US units. `unit_system` says which.
     awc_root_zone_mm?: number | null;
+    awc_root_zone_in?: number | null;
     hydrologic_group?: string | null;
     drainage_class?: string | null;
+    unit_system?: "US" | "metric";
   };
   /// True when the soil changed what the answer says.
   soil_adjusted?: boolean;
@@ -664,8 +668,13 @@ export interface SoilProfileResult {
 
 /// The soil under this ground by depth: surveyed where the USDA maps it,
 /// modelled where it does not, and the grower's own lab tests over both.
+/// Always asked in metric: the page converts for its own units toggle, so the
+/// grower's stored preference (which the tool follows by default for agents)
+/// must not convert it a second time.
 export async function soilProfile(block: string, refresh = false): Promise<SoilProfileResult> {
-  return callTool<SoilProfileResult>("soil_profile", refresh ? { block, refresh } : { block });
+  return callTool<SoilProfileResult>(
+    "soil_profile", refresh ? { block, refresh, units: "metric" } : { block, units: "metric" },
+  );
 }
 
 export interface SoilTestInput {

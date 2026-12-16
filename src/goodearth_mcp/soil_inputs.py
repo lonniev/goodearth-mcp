@@ -17,6 +17,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from goodearth_mcp.soil_units import METRIC, depth_words, water_amount
+
 #: USDA drainage classes, from wettest to driest.
 DRAINAGE_ORDER = (
     "very poorly drained", "poorly drained", "somewhat poorly drained",
@@ -150,8 +152,11 @@ def requirements(entry: Any, name_keys: tuple[str, ...]) -> dict[str, Any]:
     return out
 
 
-def flags_for(req: dict[str, Any], s: dict[str, Any]) -> list[dict[str, str]]:
-    """Where this ground misses a stated requirement. Nothing for a requirement not stated."""
+def flags_for(req: dict[str, Any], s: dict[str, Any], system: str = METRIC) -> list[dict[str, str]]:
+    """Where this ground misses a stated requirement. Nothing for a requirement not stated.
+
+    The notes give depths in ``system``; the comparison is always in cm.
+    """
     out: list[dict[str, str]] = []
     ph = s.get("ph_0_30cm")
     if ph is not None and "ph_min" in req and ph < req["ph_min"]:
@@ -164,13 +169,15 @@ def flags_for(req: dict[str, Any], s: dict[str, Any]) -> list[dict[str, str]]:
     depth = s.get("restrictive_depth_cm")
     if depth is not None and "root_depth_cm" in req and depth < req["root_depth_cm"]:
         out.append({"flag": "rooting_depth",
-                    "note": f"a restrictive layer at {depth:g} cm is shallower than the {req['root_depth_cm']:g} cm roots need"})
+                    "note": f"a restrictive layer at {depth_words(depth, system)} is shallower than the "
+                            f"{depth_words(req['root_depth_cm'], system)} roots need"})
     return out
 
 
 def judge_rows(
     answer: dict[str, Any], rows_key: str, name_key: str,
     entries: list[Any], name_keys: tuple[str, ...], s: dict[str, Any] | None, reason: str,
+    system: str = METRIC,
 ) -> dict[str, Any]:
     """Add ``soil_flags`` to each row whose entry stated soil requirements.
 
@@ -192,7 +199,7 @@ def judge_rows(
         if not req:
             rows.append(row)
             continue
-        flags = flags_for(req, s)
+        flags = flags_for(req, s, system)
         flagged += bool(flags)
         rows.append({**row, "soil_flags": flags})
     out = {**answer, rows_key: rows, "soil": {"used": True, **s}, "soil_adjusted": flagged > 0}
@@ -211,7 +218,9 @@ def judge_rows(
 RECENT_ET0_DAYS = 7
 
 
-def water(answer: dict[str, Any], s: dict[str, Any] | None, reason: str) -> dict[str, Any]:
+def water(
+    answer: dict[str, Any], s: dict[str, Any] | None, reason: str, system: str = METRIC,
+) -> dict[str, Any]:
     """The root zone's water as a bucket: how full, and roughly how long it lasts.
 
     The bucket is the profile's available water over the first metre. How
@@ -240,7 +249,8 @@ def water(answer: dict[str, Any], s: dict[str, Any] | None, reason: str) -> dict
         "days_to_empty": days,
         "assumes": "the root zone was full when the 14-day window began",
     }
-    line = f"Adjusted for your soil: its first metre holds about {bucket:.0f} mm; by the balance it is about {pct}% full"
+    line = (f"Adjusted for your soil: its first metre holds about {water_amount(bucket, system)}; "
+            f"by the balance it is about {pct}% full")
     line += f", which lasts roughly {days} days at the past week's ET0 without rain." if days is not None else "."
     return {**answer, "soil": soil, "soil_adjusted": True,
             "note": f"{answer.get('note') or ''} {line}".strip()}
