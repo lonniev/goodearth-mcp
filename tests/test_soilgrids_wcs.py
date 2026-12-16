@@ -2,10 +2,11 @@
 
 The order is the USDA survey, then SoilGrids' REST service, then the same
 SoilGrids maps by WCS. Nothing here reaches the network: the WCS answers are
-one-pixel GeoTIFFs CONSTRUCTED in the test from the values the REST service
-published for Wageningen (tests/fixtures/soil/wageningen_soilgrids.json),
+small georeferenced GeoTIFFs CONSTRUCTED in the test from the values the REST
+service published for Wageningen (tests/fixtures/soil/wageningen_soilgrids.json),
 because the maps are the same rasters in the same mapped units. They are not
-recordings of the WCS service.
+recordings of the WCS service. The Goode Homolosine figures were computed with
+PROJ (pyproj, ``+proj=igh +datum=WGS84 +units=m``).
 """
 
 from __future__ import annotations
@@ -22,9 +23,9 @@ import pytest
 import respx
 import tifffile
 
+from goodearth_mcp import goode, sources
 from goodearth_mcp import soil_profile as sp
 from goodearth_mcp import soil_profile_window as w
-from goodearth_mcp import sources
 from goodearth_mcp.region import parse_region
 
 FIX = pathlib.Path(__file__).parent / "fixtures" / "soil"
@@ -38,12 +39,31 @@ def load(name):
     return json.loads((FIX / name).read_text())
 
 
-def tiff(value: int | None, *, nodata_tag: bool = True) -> bytes:
-    """A one-pixel INT16 GeoTIFF, as the WCS answers a 1×1 GetCoverage."""
-    buf = io.BytesIO()
-    pixel = np.array([[sources.SOILGRIDS_NODATA if value is None else value]], dtype=np.int16)
+#: The cell grid in the constructed answers: 250 m, on an origin that is not
+#: a round number, so a reader that guesses the cell instead of reading the
+#: geotransform lands on the wrong one.
+CELL = 250.0
+GRID_X0, GRID_Y0 = 100.0, 40.0
+DECOY = 9999
+
+
+def tiff(value: int | None, x: float = 0.0, y: float = 0.0, *, half: float = 250.0,
+         nodata_tag: bool = True, georef: bool = True) -> bytes:
+    """An INT16 GeoTIFF of the cells covering (x ± half, y ± half), as the WCS
+    answers a subset: ``value`` in the cell under (x, y), a decoy in the rest."""
+    c0 = np.floor((x - half - GRID_X0) / CELL)
+    c1 = np.floor((x + half - GRID_X0) / CELL)
+    r_top = np.ceil((y + half - GRID_Y0) / CELL)
+    r_bot = np.ceil((y - half - GRID_Y0) / CELL)
+    cols, rows = int(c1 - c0 + 1), int(r_top - r_bot + 1)
+    left, top = GRID_X0 + c0 * CELL, GRID_Y0 + r_top * CELL
+    grid = np.full((rows, cols), DECOY, dtype=np.int16)
+    grid[int((top - y) // CELL), int((x - left) // CELL)] = sources.SOILGRIDS_NODATA if value is None else value
     extra = [(42113, "s", 0, f"{sources.SOILGRIDS_NODATA}\x00", True)] if nodata_tag else []
-    tifffile.imwrite(buf, pixel, extratags=extra)
+    if georef:
+        extra += [(33550, "d", 3, (CELL, CELL, 0.0), True), (33922, "d", 6, (0.0, 0.0, 0.0, left, top, 0.0), True)]
+    buf = io.BytesIO()
+    tifffile.imwrite(buf, grid, extratags=extra)
     return buf.getvalue()
 
 
@@ -59,19 +79,53 @@ def rest_values() -> dict[tuple[str, str, str], int | None]:
 # ── Reading one pixel ────────────────────────────────────────────────────
 
 
-def test_a_pixel_is_read_as_its_mapped_integer():
-    assert sources.wcs_pixel(tiff(104)) == 104
+X, Y = 1537845.5, 5742954.5  # Wageningen in Goode Homolosine
+
+
+def test_the_cell_under_the_point_is_read_by_the_geotransform():
+    assert sources.wcs_pixel(tiff(104, X, Y), X, Y) == 104
 
 
 def test_the_no_data_value_reads_as_none():
-    assert sources.wcs_pixel(tiff(None)) is None
-    assert sources.wcs_pixel(tiff(None, nodata_tag=False)) is None
+    assert sources.wcs_pixel(tiff(None, X, Y), X, Y) is None
+    assert sources.wcs_pixel(tiff(None, X, Y, nodata_tag=False), X, Y) is None
 
 
 def test_a_map_server_exception_is_an_upstream_failure():
     xml = b'<?xml version="1.0"?><ServiceExceptionReport><ServiceException>msWCSGetCoverage(): no such coverage'
     with pytest.raises(sources.UpstreamError, match="no GeoTIFF"):
-        sources.wcs_pixel(xml)
+        sources.wcs_pixel(xml, X, Y)
+
+
+def test_a_geotiff_that_does_not_say_where_it_lies_is_refused():
+    with pytest.raises(sources.UpstreamError, match="where it lies"):
+        sources.wcs_pixel(tiff(104, X, Y, georef=False), X, Y)
+
+
+def test_cells_that_miss_the_point_are_refused():
+    with pytest.raises(sources.UpstreamError, match="do not cover"):
+        sources.wcs_pixel(tiff(104, X, Y), X + 5000, Y)
+
+
+# ── Goode Homolosine ─────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("lon", "lat", "x", "y"), [
+    (5.6638, 51.9851, 1537845.549398382, 5742954.548557071),
+    (-14.5, 14.5, -1456345.0303140064, 1614132.6165024668),  # inside ISRIC's Senegal example box
+    (-73.25, 44.146, -8951329.09312884, 4910554.469110549),
+    (150, -30, 16548783.78069153, -3339584.723798207),
+    (-60, -50, -6679169.447596414, -5536683.82457167),
+    (20, -10, 2226389.8158654715, -1113194.9079327357),
+    (-120, 60, -12429076.940358102, 6539970.861689825),
+    (100, 45, 8993502.109167345, 5003456.779905257),
+    (-170, -41, -18652507.59380046, -4564077.370587005),
+    (0, 40.7366, 809122.5107917172, 4534777.568649268),  # either side of the seam
+    (0, 40.7367, 809125.7766429471, 4534788.700598718),
+])
+def test_the_projection_matches_proj(lon, lat, x, y):
+    px, py = goode.forward(lon, lat)
+    assert abs(px - x) < 0.01 and abs(py - y) < 0.01
 
 
 # ── The same reader as REST ──────────────────────────────────────────────
@@ -101,9 +155,13 @@ def map_server():
     def answer(request: httpx.Request) -> httpx.Response:
         q = parse_qs(urlsplit(str(request.url)).query)
         seen.append(q)
-        prop, depth, stat = q["COVERAGE"][0].split("_")
+        prop, depth, stat = q["COVERAGEID"][0].split("_")
         assert q["map"] == [f"/map/{prop}.map"]
-        return httpx.Response(200, content=tiff(values[(prop, depth, stat)]),
+        (xs,), (ys,) = ([v[2:-1] for v in q["SUBSET"] if v.startswith(a)] for a in ("X(", "Y("))
+        x0, x1 = (float(v) for v in xs.split(","))
+        y0, y1 = (float(v) for v in ys.split(","))
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        return httpx.Response(200, content=tiff(values[(prop, depth, stat)], cx, cy, half=(x1 - x0) / 2),
                               headers={"Content-Type": "image/tiff"})
 
     with respx.mock(assert_all_called=False) as mock:
@@ -116,12 +174,11 @@ async def test_the_wcs_fetch_asks_small_coverages_around_the_point(map_server):
     # Nine properties × six depths × three statistics, and water's mean only.
     assert len(map_server) == 9 * 6 * 3 + 2 * 6
     q = map_server[0]
-    assert q["SERVICE"] == ["WCS"] and q["VERSION"] == ["1.0.0"] and q["REQUEST"] == ["GetCoverage"]
-    assert q["CRS"] == ["EPSG:4326"] and q["FORMAT"] == ["GEOTIFF_INT16"]
-    assert q["WIDTH"] == ["1"] and q["HEIGHT"] == ["1"]
-    minx, miny, maxx, maxy = (float(v) for v in q["BBOX"][0].split(","))
-    assert minx < 5.6638 < maxx and miny < 51.9851 < maxy  # longitude first
-    assert maxx - minx < 0.0025  # well inside one 250 m cell
+    assert q["SERVICE"] == ["WCS"] and q["VERSION"] == ["2.0.1"] and q["REQUEST"] == ["GetCoverage"]
+    assert q["FORMAT"] == ["GEOTIFF_INT16"]
+    native = "http://www.opengis.net/def/crs/EPSG/0/152160"
+    assert q["SUBSETTINGCRS"] == [native] and q["OUTPUTCRS"] == [native]
+    assert q["SUBSET"] == ["X(1537596,1538096)", "Y(5742705,5743205)"]  # the projected centre ± 250 m
     assert body["_feed"]["name"] == "ISRIC SoilGrids 2.0 (WCS)"
     profile = sp.soilgrids_profile(body, service="wcs")
     assert profile["bands"] == sp.soilgrids_profile(load("wageningen_soilgrids.json"))["bands"]
