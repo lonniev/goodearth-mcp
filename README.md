@@ -23,11 +23,10 @@ account and no API key.
 
 `server.json` at the repo root is the entry for the official
 [MCP Registry](https://registry.modelcontextprotocol.io), as
-`io.github.lonniev/goodearth-mcp` — the namespace the rest of the DPYC fleet
+`com.tollbooth-dpyc/goodearth-mcp` — the namespace the rest of the DPYC fleet
 is listed under. `.github/workflows/publish-mcp-registry.yml` publishes it on
-every `v*` tag, logging in with GitHub OIDC and taking the version from the
-tag, so there is no key to keep. A test holds the committed `version` to
-`pyproject.toml`.
+every `v*` tag by asking dpyc-community's fleet publisher, which holds the
+registry key. A test holds the committed `version` to `pyproject.toml`.
 
 ### First connection walkthrough
 

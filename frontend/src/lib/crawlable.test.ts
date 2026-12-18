@@ -94,8 +94,8 @@ describe("the plain files a crawler asks for first", () => {
     const [card] = catalog.entries;
     assert.equal(card.type, "application/mcp-server-card+json");
     // urn:air:{publisher}:{namespace}:{name}, the publisher being the card
-    // name's reverse-DNS prefix read forwards: io.github.lonniev → lonniev.github.io.
-    assert.equal(card.identifier, "urn:air:lonniev.github.io:mcp:goodearth-mcp");
+    // name's reverse-DNS prefix read forwards: com.tollbooth-dpyc → tollbooth-dpyc.com.
+    assert.equal(card.identifier, "urn:air:tollbooth-dpyc.com:mcp:goodearth-mcp");
     for (const k of ["name", "title", "description", "version", "websiteUrl", "repository", "remotes"])
       assert.deepEqual((card.data as Record<string, unknown>)[k], entry[k], `the card's ${k} differs from server.json`);
     // No hand-kept copy that could go stale beside the built one.

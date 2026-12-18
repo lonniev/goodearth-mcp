@@ -18,7 +18,7 @@ export interface ServerJson {
 /** The fields a server card repeats from `server.json`. */
 export const CARD_FIELDS = ["name", "title", "description", "version", "websiteUrl", "repository", "remotes"] as const;
 
-/** `urn:air:{publisher}:{namespace}:{name}`: io.github.lonniev/goodearth-mcp → urn:air:lonniev.github.io:mcp:goodearth-mcp. */
+/** `urn:air:{publisher}:{namespace}:{name}`: com.tollbooth-dpyc/goodearth-mcp → urn:air:tollbooth-dpyc.com:mcp:goodearth-mcp. */
 export function identifierOf(name: string): string {
   const [reverse, short] = name.split("/");
   return `urn:air:${reverse.split(".").reverse().join(".")}:mcp:${short}`;
