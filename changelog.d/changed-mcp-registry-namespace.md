@@ -1,0 +1,1 @@
+- The Official MCP Registry name is `com.tollbooth-dpyc/goodearth-mcp`. A `v*` tag asks dpyc-community's fleet publisher to publish it; the registry key stays on that repository.

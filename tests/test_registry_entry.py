@@ -1,10 +1,11 @@
 """The MCP Registry entry says what the server is, and stays in step with it.
 
 ``server.json`` is published to the official MCP Registry by
-``publish-mcp-registry.yml`` on every ``v*`` tag, with GitHub OIDC — which
-grants only ``io.github.lonniev/*``, the namespace the rest of the fleet is
-listed under. A publish is refused for a version already published, so the
-committed version is the service's own, and the endpoint is the one every
+``publish-mcp-registry.yml`` on every ``v*`` tag. That workflow asks
+dpyc-community's fleet publisher to publish under ``com.tollbooth-dpyc/*``,
+the namespace the rest of the fleet is listed under. The registry key stays
+on that repository. A publish is refused for a version already published, so
+the committed version is the service's own, and the endpoint is the one every
 page names.
 """
 
@@ -17,13 +18,14 @@ ENTRY = json.loads((ROOT / "server.json").read_text())
 ENDPOINT = "https://goodearth-mcp.fastmcp.app/mcp"
 
 
-def test_it_is_under_the_namespace_the_publish_workflow_can_log_in_to():
-    assert ENTRY["name"] == "io.github.lonniev/goodearth-mcp"
+def test_it_is_under_the_namespace_the_fleet_publisher_publishes():
+    assert ENTRY["name"] == "com.tollbooth-dpyc/goodearth-mcp"
     workflow = (ROOT / ".github" / "workflows" / "publish-mcp-registry.yml").read_text()
-    # OIDC login lives in the shared workflow; the caller must grant the token
-    # and point at that workflow, or a publish cannot authenticate.
-    assert "lonniev/dpyc-community/.github/workflows/mcp-registry-publish.yml@main" in workflow
-    assert "id-token: write" in workflow
+    # The registry key stays on dpyc-community. This caller mints a factory
+    # App token and dispatches the fleet publisher; it does not log in itself.
+    assert "actions/create-github-app-token@v3" in workflow
+    assert "repos/lonniev/dpyc-community/dispatches" in workflow
+    assert "event_type=mcp-registry-publish" in workflow
 
 
 def test_its_version_is_the_services_own():

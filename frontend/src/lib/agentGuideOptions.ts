@@ -11,7 +11,7 @@ export const agentGuideOptions: AgentGuideOptions = {
   mcpUrl: "https://goodearth-mcp.fastmcp.app/mcp",
   toolPrefix: "goodearth",
   source: "https://github.com/lonniev/goodearth-mcp",
-  registryName: "io.github.lonniev/goodearth-mcp",
+  registryName: "com.tollbooth-dpyc/goodearth-mcp",
   body: "agent-guide.md",
   links: [{ label: "AI catalog", url: "https://goodearth.tollbooth-dpyc.com/.well-known/ai-catalog.json" }],
 };
