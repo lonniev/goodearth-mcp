@@ -623,6 +623,9 @@ const words = {
   "ui.measureChart.latest": "<b>{{value}} {{unit}}</b> latest",
   "ui.measureChart.normal": "normal {{n}}",
   "ui.measureChart.aria": "{{label}}, this season against the normal range",
+  "ui.measureChart.seasonTotal": "Season total",
+  "ui.measureChart.normalTotal": "Normal total",
+  "ui.measureChart.totalUnit": "{{unit}} total",
   // DiseaseCard
   "ui.diseaseCard.title": "Disease Estimates",
   // {{info}} is a sentence about which models are listed; {{wetWhen}} is the server's rule for a wet hour (e.g. "relative humidity is 90% or more")
