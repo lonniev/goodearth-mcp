@@ -21,6 +21,11 @@ The striped canopy tile is the reason the reader exists: each strip is a full
 all with its width. Reading 585 rows means 585 strips, adjacent in the file,
 which is one range.
 
+Lidar and 3DEP tiles add two more layouts the same primitive reads: LZW
+(Vermont QL1, USGS 3DEP) and LERC (the Vermont statewide mosaic), and grids
+that are not longitude and latitude — EPSG:6589, UTM, NAD83. Those pixels
+are placed by reprojecting the block's WGS84 coordinates into the file's CRS.
+
 Everything here is synchronous and blocking. It is meant to be called from a
 worker thread (``asyncio.to_thread``), never on the event loop.
 """
@@ -56,6 +61,11 @@ except ImportError:  # pragma: no cover - depends on the interpreter
 class RasterError(RuntimeError):
     """A raster could not be read — the host refused, or the file is not what we expect."""
 
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        #: HTTP status when the host answered; None when it did not answer at all.
+        self.status = status
+
 
 # ── HTTP ─────────────────────────────────────────────────────────────────
 
@@ -89,7 +99,10 @@ def fetch_range(url: str, start: int, end: int) -> bytes:
     except httpx.HTTPError as exc:
         raise RasterError(f"{_host(url)} did not answer: {exc.__class__.__name__}") from exc
     if r.status_code != 206:
-        raise RasterError(f"{_host(url)} answered {r.status_code} to a range request")
+        raise RasterError(
+            f"{_host(url)} answered {r.status_code} to a range request",
+            status=r.status_code,
+        )
     return r.content
 
 
@@ -143,7 +156,10 @@ class RangeFile(io.RawIOBase):
                 raise RasterError(f"{_host(self.url)} did not answer: {exc.__class__.__name__}") from exc
             self.requests += 1
             if r.status_code != 206 or "content-range" not in r.headers:
-                raise RasterError(f"{_host(self.url)} does not serve byte ranges ({r.status_code})")
+                raise RasterError(
+                    f"{_host(self.url)} does not serve byte ranges ({r.status_code})",
+                    status=r.status_code,
+                )
             self._size = int(r.headers["content-range"].rsplit("/", 1)[-1])
         return self._size
 
@@ -183,9 +199,13 @@ class RangeFile(io.RawIOBase):
 # ── Directory ────────────────────────────────────────────────────────────
 
 #: TIFF compression codes this reader decodes.
-_NONE, _DEFLATE, _ADOBE_DEFLATE, _ZSTD = 1, 8, 32946, 50000
+_NONE, _LZW, _DEFLATE, _ADOBE_DEFLATE, _LERC, _ZSTD = 1, 5, 8, 32946, 34887, 50000
 #: Predictor codes: none, horizontal differencing, floating-point.
 _PRED_NONE, _PRED_HORIZONTAL, _PRED_FLOAT = 1, 2, 3
+#: GeoTIFF keys that name the CRS. A projected file carries 3072; a geographic one, 2048.
+_GEOKEY_DIRECTORY = 34735
+_PROJECTED_CS, _GEOGRAPHIC_CS = 3072, 2048
+_CRS_USER_DEFINED = 32767
 
 
 @dataclass(frozen=True)
@@ -224,13 +244,41 @@ _PAGES: dict[tuple[str, int], Page] = {}
 _pages_lock = threading.Lock()
 
 
-def open_page(url: str, level: int = 0, *, crs: str = "EPSG:4326") -> Page:
+def crs_from_geokeys(directory: Any) -> str | None:
+    """The EPSG code a GeoTIFF directory declares, or None when it declares none."""
+    tag = directory.get(_GEOKEY_DIRECTORY) if hasattr(directory, "get") else None
+    if tag is None:
+        return None
+    values = [int(v) for v in tag.value]
+    if len(values) < 4:
+        return None
+    projected = geographic = None
+    for i in range(values[3]):
+        start = 4 + i * 4
+        if start + 3 >= len(values):
+            break
+        key, location, _count, value = values[start:start + 4]
+        if location != 0 or value in (0, _CRS_USER_DEFINED):
+            continue
+        if key == _PROJECTED_CS:
+            projected = value
+        elif key == _GEOGRAPHIC_CS:
+            geographic = value
+    code = projected or geographic
+    return f"EPSG:{code}" if code else None
+
+
+def open_page(url: str, level: int = 0, *, crs: str | None = "EPSG:4326") -> Page:
     """Parse one directory of a GeoTIFF, once per process.
 
     ``level`` 0 is full resolution; higher levels are the file's overviews.
     Overviews carry no geo tags of their own, so theirs is derived from the
     full-resolution page by the width ratio — the convention every COG writer
     follows.
+
+    ``crs`` None reads the code from the file's GeoKeys. Callers that already
+    know the grid — canopy in EPSG:3857, GLO-30 in EPSG:4326 — keep passing it,
+    so a missing GeoKey cannot move a pixel those tools already place.
     """
     key = (url, level)
     with _pages_lock:
@@ -252,8 +300,12 @@ def open_page(url: str, level: int = 0, *, crs: str = "EPSG:4326") -> Page:
             raise RasterError(f"{_host(url)}: no overview level {level}") from exc
         if page.samplesperpixel != 1:
             raise RasterError(f"{_host(url)}: expected one band, found {page.samplesperpixel}")
-        if page.compression not in (_NONE, _DEFLATE, _ADOBE_DEFLATE, _ZSTD):
+        if page.compression not in (_NONE, _LZW, _DEFLATE, _ADOBE_DEFLATE, _LERC, _ZSTD):
             raise RasterError(f"{_host(url)}: compression {page.compression} is not supported")
+        if crs is None:
+            crs = crs_from_geokeys(base.tags)
+            if not crs:
+                raise RasterError(f"{_host(url)}: no CRS in the GeoTIFF keys")
 
         scale = base.tags.get("ModelPixelScaleTag")
         tie = base.tags.get("ModelTiepointTag")
@@ -291,10 +343,30 @@ def open_page(url: str, level: int = 0, *, crs: str = "EPSG:4326") -> Page:
 # ── Decoding ─────────────────────────────────────────────────────────────
 
 
+def _lzw_decompress(raw: bytes) -> bytes:
+    import imagecodecs
+
+    return bytes(imagecodecs.lzw_decode(raw))
+
+
+def _lerc_decode(raw: bytes, page: Page, rows: int, cols: int) -> np.ndarray:
+    import imagecodecs
+
+    decoded = np.asarray(imagecodecs.lerc_decode(raw))
+    if decoded.size < rows * cols:
+        raise RasterError("a LERC chunk decoded short")
+    return decoded.reshape(rows, cols).astype(page.dtype, copy=False)
+
+
 def decode_chunk(raw: bytes, page: Page, rows: int, cols: int) -> np.ndarray:
     """One strip or tile → a ``(rows, cols)`` array in the page's dtype."""
+    if page.compression == _LERC:
+        # LERC carries its own sample layout; a predictor is not applied on top.
+        return _lerc_decode(raw, page, rows, cols)
     if page.compression in (_DEFLATE, _ADOBE_DEFLATE):
         raw = zlib.decompress(raw)
+    elif page.compression == _LZW:
+        raw = _lzw_decompress(raw)
     elif page.compression == _ZSTD:
         raw = _zstd_decompress(raw)
     item = page.dtype.itemsize
@@ -413,6 +485,26 @@ def mercator(lats: np.ndarray, lons: np.ndarray) -> tuple[np.ndarray, np.ndarray
     return x, y
 
 
+_TRANSFORMERS: dict[str, Any] = {}
+_transformers_lock = threading.Lock()
+
+
+def project_wgs84(crs: str, lons: np.ndarray, lats: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """WGS84 longitude and latitude → the raster's own CRS, via pyproj."""
+    from pyproj import Transformer
+
+    with _transformers_lock:
+        transformer = _TRANSFORMERS.get(crs)
+        if transformer is None:
+            transformer = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+            _TRANSFORMERS[crs] = transformer
+    x, y = transformer.transform(
+        np.asarray(lons, dtype=np.float64),
+        np.asarray(lats, dtype=np.float64),
+    )
+    return np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+
+
 @dataclass(frozen=True)
 class Window:
     """A rectangle of pixels and the affine that puts them on the ground.
@@ -431,8 +523,11 @@ class Window:
         """Fractional (row, col) within this window; pixel centres at .5."""
         if self.page.crs == "EPSG:3857":
             x, y = mercator(lats, lons)
-        else:
+        elif self.page.crs in ("EPSG:4326", ""):
+            # Geographic degrees, as GLO-30 and the canopy-date raster publish them.
             x, y = np.asarray(lons, dtype=np.float64), np.asarray(lats, dtype=np.float64)
+        else:
+            x, y = project_wgs84(self.page.crs, lons, lats)
         col = (x - self.page.x0) / self.page.dx - self.col0
         row = (self.page.y0 - y) / self.page.dy - self.row0
         return row, col
@@ -651,6 +746,6 @@ __all__ = [
     "CHM_ERROR_M", "CHM_RESOLUTION_M", "CHM_VERSION", "DEM_RESOLUTION_M", "DEM_VERSION",
     "LANDCOVER_RESOLUTION_M", "LANDCOVER_VERSION",
     "Mosaic", "Page", "RangeFile", "RasterError", "Window",
-    "canopy_height", "canopy_observed", "decode_chunk", "land_cover", "mercator",
-    "open_page", "quadkey", "read_window", "terrain", "window_for",
+    "canopy_height", "canopy_observed", "crs_from_geokeys", "decode_chunk", "land_cover",
+    "mercator", "open_page", "project_wgs84", "quadkey", "read_window", "terrain", "window_for",
 ]

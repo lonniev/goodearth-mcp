@@ -5,7 +5,8 @@ encoder we do not ship (zstd and the float predictor both need imagecodecs
 on the write side), and so each fixture is exactly the layout the public
 file has: single-row deflate strips with the horizontal predictor for the
 canopy map, deflate tiles with the float predictor for the terrain model,
-zstd tiles for the land cover map, bare strips for the date raster.
+zstd tiles for the land cover map, bare strips for the date raster, LZW
+tiles for Vermont QL1 and 3DEP, LERC tiles for the Vermont mosaic.
 """
 
 from __future__ import annotations
@@ -21,10 +22,10 @@ import zstandard
 _WIDTH, _HEIGHT, _BITS, _COMPRESSION, _PHOTOMETRIC = 256, 257, 258, 259, 262
 _STRIP_OFFSETS, _SAMPLES, _ROWS_PER_STRIP, _STRIP_COUNTS = 273, 277, 278, 279
 _PREDICTOR, _TILE_W, _TILE_H, _TILE_OFFSETS, _TILE_COUNTS, _FORMAT = 317, 322, 323, 324, 325, 339
-_PIXEL_SCALE, _TIEPOINT, _GDAL_NODATA = 33550, 33922, 42113
+_PIXEL_SCALE, _TIEPOINT, _GDAL_NODATA, _GEOKEYS = 33550, 33922, 42113, 34735
 _SHORT, _LONG, _DOUBLE, _ASCII = 3, 4, 12, 2
 
-DEFLATE, ZSTD, NONE = 8, 50000, 1
+DEFLATE, ZSTD, NONE, LZW, LERC = 8, 50000, 1, 5, 34887
 
 
 def _encode(chunk: np.ndarray, compression: int, predictor: int) -> bytes:
@@ -45,6 +46,12 @@ def _encode(chunk: np.ndarray, compression: int, predictor: int) -> bytes:
         return zlib.compress(raw)
     if compression == ZSTD:
         return zstandard.ZstdCompressor().compress(raw)
+    if compression == LZW:
+        import imagecodecs
+        return bytes(imagecodecs.lzw_encode(raw))
+    if compression == LERC:
+        import imagecodecs
+        return bytes(imagecodecs.lerc_encode(chunk, level=0.0))
     return raw
 
 
@@ -59,6 +66,7 @@ def geotiff(
     predictor: int = 1,
     tile: int | None = None,
     nodata: float | None = None,
+    epsg: int | None = None,
 ) -> bytes:
     """A little-endian classic TIFF holding ``data`` as one band.
 
@@ -93,6 +101,14 @@ def geotiff(
         tags += [(_TILE_W, _LONG, [tile]), (_TILE_H, _LONG, [tile]), (_TILE_OFFSETS, _LONG, []), (_TILE_COUNTS, _LONG, [])]
     if nodata is not None:
         tags.append((_GDAL_NODATA, _ASCII, [f"{nodata:g}".encode() + b"\0"]))
+    if epsg is not None:
+        # One projected or geographic citation key, enough for crs_from_geokeys.
+        key = 3072 if epsg >= 2000 and epsg != 4269 and epsg != 4326 else 2048
+        if epsg in (4269, 4326):
+            key = 2048
+        else:
+            key = 3072
+        tags.append((_GEOKEYS, _SHORT, [1, 1, 0, 1, key, 0, 1, epsg]))
     tags.sort()
 
     # Layout: header (8) | IFD | out-of-line tag values | chunk data.
