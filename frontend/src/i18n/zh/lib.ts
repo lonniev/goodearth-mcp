@@ -918,6 +918,23 @@ const words: Translation = {
   "lib.glossary.awc.said": "土壤能为根系保存多少水：田间持水量（浸透后排干剩下的水）与凋萎点（根已吸不出的水）之间的那部分。每厘米土壤里它是一个比例，0.16 表示每 10 cm 有 16 mm；把最初一米加起来，就是这块地以毫米计的蓄水桶。黏土和粉砂比砂土保得多。这是调查或模型给这类土壤的数值，不是你土壤的实测。",
   "lib.glossary.hydrologic_group.term": "水文土壤组",
   "lib.glossary.hydrologic_group.said": "USDA 按土壤湿润后雨水下渗快慢分的四类。A 渗得畅快（砂土）；B 中等；C 较慢；D 很慢（黏土，或地下水位高），所以积水并产生径流。C/D 这样的双重组表示未排水和已排水时的表现。C 和 D 类土地上，湿润期持续更久。",
+  "lib.guides.terrain.title": "地形",
+  "lib.guides.terrain.eyebrow": "土壤、日照、水和地块边界",
+  "lib.guides.terrain.said": "地块下的土壤、日照、高程和周围的权属边界。",
+  "lib.tour.terrain.tabs.title": "Four tabs",
+  "lib.tour.terrain.tabs.says": "Soil, Sun, Water and Parcel. Each is one screen for the plot named above.",
+  "lib.tour.terrain.soil.title": "Soil",
+  "lib.tour.terrain.soil.says": "The soil profile, when the soil warms, and a lab test if you have one.",
+  "lib.tour.terrain.sun.title": "Sun",
+  "lib.tour.terrain.sun.says": "Hours of sun across the plot. Tap inside it for that spot.",
+  "lib.tour.terrain.sunview.title": "Garden or Solar",
+  "lib.tour.terrain.sunview.says": "Garden shows hours of light; Solar shows what panels would make.",
+  "lib.tour.terrain.water.title": "Water",
+  "lib.tour.terrain.water.says": "Elevation is the lidar view. Storm and Trench come later.",
+  "lib.tour.terrain.run.title": "View terrain",
+  "lib.tour.terrain.run.says": "The cost is shown before the run. Survey before digging.",
+  "lib.tour.terrain.parcel.title": "Parcel",
+  "lib.tour.terrain.parcel.says": "Find the parcel by address, id, or owner and town, then use it as the boundary.",
 };
 
 export default words;

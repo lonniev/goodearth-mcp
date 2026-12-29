@@ -975,6 +975,23 @@ const words: Translation = {
   "lib.glossary.awc.said": "土が根のために保てる水の量です。圃場容水量（たっぷり濡れたあと水が抜けて残る分）と萎凋点（根がもう吸えない分）のあいだの水です。土 1 cm あたりでは割合で、0.16 は 10 cm ごとに 16 mm という意味です。最初の 1 メートル分を足すと、区画の水の器がミリメートルで分かります。粘土やシルトは砂より多く保ちます。この種類の土に対する調査やモデルの値で、あなたの土の測定値ではありません。",
   "lib.glossary.hydrologic_group.term": "水文土壌グループ",
   "lib.glossary.hydrologic_group.said": "土が湿ったあと雨がどれだけ速く染み込むかを表す USDA の 4 区分です。A は水はけがよく（砂）、B は中程度、C は遅く、D はとても遅い（粘土、または地下水位が高い）ので、水がたまって流れ出します。C/D のような二重のグループは、排水しない場合とした場合の性質です。C や D の土では湿った期間が長く続きます。",
+  "lib.guides.terrain.title": "地形",
+  "lib.guides.terrain.eyebrow": "土、日当たり、水、筆界",
+  "lib.guides.terrain.said": "区画の土、日当たり、標高、まわりの筆界。",
+  "lib.tour.terrain.tabs.title": "Four tabs",
+  "lib.tour.terrain.tabs.says": "Soil, Sun, Water and Parcel. Each is one screen for the plot named above.",
+  "lib.tour.terrain.soil.title": "Soil",
+  "lib.tour.terrain.soil.says": "The soil profile, when the soil warms, and a lab test if you have one.",
+  "lib.tour.terrain.sun.title": "Sun",
+  "lib.tour.terrain.sun.says": "Hours of sun across the plot. Tap inside it for that spot.",
+  "lib.tour.terrain.sunview.title": "Garden or Solar",
+  "lib.tour.terrain.sunview.says": "Garden shows hours of light; Solar shows what panels would make.",
+  "lib.tour.terrain.water.title": "Water",
+  "lib.tour.terrain.water.says": "Elevation is the lidar view. Storm and Trench come later.",
+  "lib.tour.terrain.run.title": "View terrain",
+  "lib.tour.terrain.run.says": "The cost is shown before the run. Survey before digging.",
+  "lib.tour.terrain.parcel.title": "Parcel",
+  "lib.tour.terrain.parcel.says": "Find the parcel by address, id, or owner and town, then use it as the boundary.",
 };
 
 export default words;

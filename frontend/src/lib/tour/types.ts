@@ -5,6 +5,6 @@
 export type { Tour, TourStep } from "@tollbooth-dpyc/web";
 
 export const TOUR_PAGES = [
-  "welcome", "signin", "ledger", "plots", "crops", "pests", "wildlife", "todo", "reports", "almanac", "account",
+  "welcome", "signin", "ledger", "plots", "terrain", "crops", "pests", "wildlife", "todo", "reports", "almanac", "account",
 ] as const;
 export type TourPage = (typeof TOUR_PAGES)[number];

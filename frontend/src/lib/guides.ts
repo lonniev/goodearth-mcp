@@ -15,7 +15,7 @@ import type { MessageKey } from "../i18n/en.ts";
 
 /// The pages that have a guide, in the rail's order.
 export const GUIDED = [
-  "plots", "ledger", "almanac", "crops", "pests", "wildlife", "todo", "reports",
+  "plots", "ledger", "almanac", "terrain", "crops", "pests", "wildlife", "todo", "reports",
 ] as const;
 
 export type GuidedView = (typeof GUIDED)[number];
@@ -46,6 +46,7 @@ const EMOJI: Record<GuidedView, string> = {
   plots: "🗺️",
   ledger: "🌡️",
   almanac: "🌤️",
+  terrain: "⛰️",
   crops: "🌱",
   pests: "🐛",
   wildlife: "🦌",

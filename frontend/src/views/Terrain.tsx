@@ -1,0 +1,561 @@
+// Terrain — soil, sun, water and parcel for the plot named in the top bar.
+//
+// One screen per tab. Longer tables fold into drawers. Elevation is the
+// lidar view; Storm and Trench are marked coming later and do not run.
+
+import { useCallback, useEffect, useState } from "react";
+import PlotsMap, { type SunControl } from "../components/PlotsMap";
+import Provenance from "../components/Provenance";
+import SoilCard from "../components/SoilCard";
+import SoilNote from "../components/SoilNote";
+import SoilProfileCard from "../components/SoilProfileCard";
+import SoilTestForm from "../components/SoilTestForm";
+import SunPanel from "../components/SunPanel";
+import SunSpotCard from "../components/SunSpotCard";
+import SunSummary from "../components/SunSummary";
+import { useShare } from "../components/Share";
+import { PageTitle } from "../components/ui";
+import { useUnits } from "../components/Units";
+import WaterStrip from "../components/WaterStrip";
+import { useT } from "../i18n";
+import {
+  parcelOutline, priceOf, soilTempProjection, terrainView, waterBalance,
+  type ParcelCandidate, type ParcelOutlineResult, type SoilProfileResult,
+  type SoilWindowResult, type TerrainViewResult, type WaterBalanceResult,
+} from "../lib/mcp";
+import { loadSoil } from "../lib/pageLoads";
+import type { SavedRegion } from "../lib/regions";
+import { saveBlock } from "../lib/saveBlock";
+import {
+  gradeWord, pageLabel, parcelQuery, plainFault, showElevation,
+  TERRAIN_TABS, WATER_VIEWS, type TerrainTab, type WaterView,
+} from "../lib/terrainUi";
+import { tour } from "../lib/tour/targets";
+import { useSunLayer } from "../lib/useSunLayer";
+import { waterLine } from "../lib/waterLine";
+import { useTour } from "@tollbooth-dpyc/web/react";
+
+const PILL = "min-h-11 shrink-0 rounded-full border px-3.5 text-[0.78125rem] font-medium";
+const PILL_ON = `${PILL} border-ink bg-ink text-paper`;
+const PILL_OFF = `${PILL} border-rule text-ink-soft`;
+
+function Fault({ kind, text, onRetry }: { kind: string; text: string; onRetry?: () => void }) {
+  const t = useT();
+  const title = kind === "funding" ? t("views.terrain.needsFunding")
+    : kind === "unavailable" ? t("views.terrain.notAvailable")
+    : t("views.terrain.couldNot");
+  return (
+    <div className="rounded-md border border-rule bg-panel px-4 py-4 text-center" role="status">
+      <p className="figure text-[1rem] font-semibold">{title}</p>
+      <p className="mt-1 text-[0.78125rem] text-ink-soft">{text}</p>
+      {kind !== "funding" && (
+        <p className="mt-1 text-[0.75rem] text-ink-soft">{t("views.terrain.nothingCharged")}</p>
+      )}
+      {onRetry && (
+        <button onClick={onRetry} className="mt-3 min-h-11 rounded-full border border-rule px-4 text-[0.78125rem]">
+          {t("views.terrain.tryAgain")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Chip({ text, grade }: { text: string; grade: string }) {
+  const word = gradeWord(grade);
+  const tone = word === "Detailed" ? "text-growth" : word === "Screening" ? "text-honey" : "text-frost";
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-paper px-2.5 py-1 font-mono text-[0.65625rem] text-ink-soft">
+      <span className={`h-1.5 w-1.5 rounded-full ${word === "Detailed" ? "bg-growth" : word === "Screening" ? "bg-honey" : "bg-frost"}`} />
+      {text} · <b className={`font-medium ${tone}`}>{word}</b>
+    </span>
+  );
+}
+
+export default function Terrain({
+  region, onCost, onView,
+}: {
+  region: SavedRegion;
+  onCost?: (sats: number) => void;
+  onView?: (v: "plots" | "account") => void;
+}) {
+  const t = useT();
+  const u = useUnits();
+  const [tab, setTab] = useState<TerrainTab>("soil");
+  const [water, setWater] = useState<WaterView>("elevation");
+  useShare({
+    title: t("views.terrain.title"),
+    emoji: "⛰️",
+    eyebrow: region.name,
+    head: [t("views.terrain.tabs")],
+    rows: TERRAIN_TABS.map((key) => [t(`views.terrain.tab.${key}`)]),
+    json: { plot: region.name, tabs: [...TERRAIN_TABS] },
+  });
+  useTour("terrain", {
+    actions: {
+      "show-soil": () => setTab("soil"),
+      "show-sun": () => setTab("sun"),
+      "show-water": () => { setTab("water"); setWater("elevation"); },
+      "show-parcel": () => setTab("parcel"),
+    },
+  });
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <PageTitle>{t("views.terrain.title")}</PageTitle>
+      </div>
+      <div role="tablist" aria-label={t("views.terrain.tabs")} className="mb-3 flex gap-1.5 overflow-x-auto" {...tour("terrain.tabs")}>
+        {TERRAIN_TABS.map((key) => (
+          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={tab === key ? PILL_ON : PILL_OFF}>
+            {t(`views.terrain.tab.${key}`)}
+          </button>
+        ))}
+      </div>
+      {tab === "soil" && <SoilTab region={region} onCost={onCost} />}
+      {tab === "sun" && <SunTab region={region} onCost={onCost} />}
+      {tab === "water" && (
+        <WaterTab region={region} water={water} setWater={setWater} unit={u.unit} onCost={onCost} />
+      )}
+      {tab === "parcel" && <ParcelTab region={region} onCost={onCost} onView={onView} />}
+    </div>
+  );
+}
+
+function SoilTab({ region, onCost }: { region: SavedRegion; onCost?: (sats: number) => void }) {
+  const t = useT();
+  const [soil, setSoil] = useState<SoilWindowResult | null>(null);
+  const [soilAt, setSoilAt] = useState<Date | null>(null);
+  const [profile, setProfile] = useState<SoilProfileResult | null>(null);
+  const [profileAt, setProfileAt] = useState<Date | null>(null);
+  const [fault, setFault] = useState<{ kind: string; text: string } | null>(null);
+
+  const load = useCallback(async () => {
+    setFault(null);
+    try {
+      const [temp, prof] = await Promise.all([
+        soilTempProjection(region.id, 60, "cooling"),
+        loadSoil(region.id),
+      ]);
+      if (!temp.success) setSoil(null);
+      else { setSoil(temp); setSoilAt(new Date()); }
+      if (!prof.success) {
+        setProfile(null);
+        setFault(plainFault(prof.error || t("views.terrain.soilMissing")));
+      } else { setProfile(prof); setProfileAt(new Date()); }
+    } catch (e) {
+      setFault(plainFault(e));
+    }
+  }, [region.id, t]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  if (fault && !profile && !soil) return <Fault {...fault} onRetry={() => void load()} />;
+  if (!profile && !soil) return <p className="text-[0.78125rem] text-ink-soft">{t("views.terrain.reading")}</p>;
+
+  return (
+    <div className="grid gap-3" {...tour("terrain.soil")}>
+      {profile && (
+        <div>
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[0.78125rem] font-medium">{t("views.terrain.soilProfile")}</span>
+            <Provenance tool="goodearth_soil_profile" at={profileAt} onCost={onCost} />
+          </div>
+          <SoilProfileCard data={profile} />
+        </div>
+      )}
+      {soil && (
+        <div>
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[0.78125rem] font-medium">{t("views.terrain.soilTemp")}</span>
+            <Provenance tool="goodearth_soil_temp_projection" at={soilAt} onCost={onCost} />
+          </div>
+          <SoilCard data={soil} />
+          <SoilNote data={soil} kind="sowing" />
+        </div>
+      )}
+      <details className="rounded-md border border-rule bg-panel px-3 py-2">
+        <summary className="min-h-11 cursor-pointer text-[0.78125rem]">{t("ui.soilTestForm.title")}</summary>
+        <SoilTestForm block={region.id} />
+      </details>
+    </div>
+  );
+}
+
+function SunTab({ region, onCost }: { region: SavedRegion; onCost?: (sats: number) => void }) {
+  const t = useT();
+  const sun = useSunLayer(region, true);
+  const control: SunControl = {
+    on: true, onToggle: () => {}, grid: sun.grid, state: sun.state, onSelect: sun.select,
+    array: sun.array, onResize: sun.setArray, hideToggle: true,
+  };
+  if (sun.error) {
+    const fault = plainFault(sun.error);
+    return <Fault {...fault} />;
+  }
+  return (
+    <div className="grid gap-2" {...tour("terrain.sun")}>
+      <PlotsMap plots={[region]} activeId={region.id} onPick={() => {}} sun={control} />
+      <SunPanel
+        view={sun.state.view} month={sun.state.month} fullLeaf={sun.state.fullLeaf}
+        leafOff={sun.result?.light.leaf_off_months ?? []}
+        tilt={sun.result?.solar?.panel.tilt_deg ?? null}
+        azimuth={sun.result?.solar?.panel.azimuth_deg ?? null}
+        loading={sun.loading} error={sun.error}
+        onView={sun.setView} onMonth={sun.setMonth} onLeaf={sun.setLeaf}
+      />
+      {sun.grid && (
+        <SunSpotCard grid={sun.grid} result={sun.result} cell={sun.state.selected}
+          month={sun.state.month} fullLeaf={sun.state.fullLeaf} onCost={onCost}
+          array={sun.array} onArray={sun.setArray} />
+      )}
+      {sun.grid && sun.result && sun.summary && (
+        <SunSummary name={region.name} summary={sun.summary} result={sun.result}
+          month={sun.state.month} onMonth={sun.setMonth} onShowBest={sun.showBest} />
+      )}
+      {!sun.grid && !sun.loading && (
+        <p className="text-[0.78125rem] text-ink-soft">{t("views.terrain.sunEmpty")}</p>
+      )}
+    </div>
+  );
+}
+
+function WaterTab({
+  region, water, setWater, unit, onCost,
+}: {
+  region: SavedRegion; water: WaterView; setWater: (v: WaterView) => void;
+  unit: "F" | "C"; onCost?: (sats: number) => void;
+}) {
+  const t = useT();
+  return (
+    <div>
+      <div role="tablist" aria-label={t("views.terrain.waterViews")} className="mb-3 flex flex-wrap items-center gap-1.5" {...tour("terrain.water")}>
+        {WATER_VIEWS.map((key) => (
+          <button key={key} role="tab" aria-selected={water === key} onClick={() => setWater(key)}
+            className={`${water === key ? PILL_ON : PILL_OFF} inline-flex items-center gap-1`}>
+            {t(`views.terrain.water.${key}`)}
+            {key !== "elevation" && (
+              <span className="rounded-full border border-honey px-1.5 font-mono text-[0.59375rem]">{t("views.terrain.comingLater")}</span>
+            )}
+          </button>
+        ))}
+      </div>
+      {water === "elevation" && <ElevationPane region={region} unit={unit} onCost={onCost} />}
+      {water !== "elevation" && <LaterPane kind={water} />}
+      <BalancePane region={region} onCost={onCost} />
+    </div>
+  );
+}
+
+function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F" | "C"; onCost?: (sats: number) => void }) {
+  const t = useT();
+  const [price, setPrice] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [data, setData] = useState<TerrainViewResult | null>(null);
+  const [at, setAt] = useState<Date | null>(null);
+  const [fault, setFault] = useState<{ kind: string; text: string } | null>(null);
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(0);
+
+  useEffect(() => { void priceOf("goodearth_terrain_view").then(setPrice); }, []);
+
+  const run = async (nextPage = 0) => {
+    setBusy(true); setFault(null);
+    try {
+      const r = await terrainView(region.id, nextPage, 20);
+      if (!r.success) { setFault(plainFault(r.error || t("views.terrain.notAvailable"))); return; }
+      setData(r); setAt(new Date()); setPage(nextPage);
+    } catch (e) {
+      setFault(plainFault(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (fault) return <Fault {...fault} onRetry={() => void run(page)} />;
+
+  if (!data) {
+    return (
+      <div className="grid gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <span className="font-mono text-[0.75rem] text-ink-soft">
+            {t("views.terrain.cost")} <b className="text-ink">{price == null ? "—" : price}</b>
+          </span>
+          <button disabled={busy} onClick={() => void run(0)} {...tour("terrain.run")}
+            className="min-h-11 rounded-full border-[1.5px] border-ink bg-ink px-4 text-[0.8125rem] font-semibold text-paper disabled:opacity-50">
+            {busy ? t("views.terrain.reading") : t("views.terrain.viewTerrain")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const layer = data.layers.terrain;
+  const min = data.elevation_min_m.value;
+  const max = data.elevation_max_m.value;
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Chip text={`${layer.source} · ${layer.resolution_m} m`} grade={layer.grade} />
+        <Provenance tool="goodearth_terrain_view" at={at} onCost={onCost} />
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <img alt={t("views.terrain.hillshade")} src={`data:image/png;base64,${data.hillshade_png}`}
+          className="w-full rounded-md border border-rule bg-panel" />
+        <img alt={t("views.terrain.contours")} src={`data:image/png;base64,${data.contour_png}`}
+          className="w-full rounded-md border border-rule bg-panel" />
+      </div>
+      <div className="grid grid-cols-2 rounded-md border border-rule bg-panel sm:grid-cols-4">
+        <Fact label={t("views.terrain.elevation")} value={min != null && max != null ? `${showElevation(min, unit)}–${showElevation(max, unit)}` : "—"} />
+        <Fact label={t("views.terrain.relief")} value={data.relief_m.value == null ? "—" : showElevation(data.relief_m.value, unit)} />
+        <Fact label={t("views.terrain.slope")} value={data.slope_deg.value == null ? "—" : `${data.slope_deg.value.toFixed(1)}°`} />
+        <Fact label={t("views.terrain.lowSpots")} value={String(data.low_spots.total)} />
+      </div>
+      <details className="rounded-md border border-rule bg-panel px-3 py-2" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+        <summary className="min-h-11 cursor-pointer text-[0.78125rem]">{t("views.terrain.lowSpots")}</summary>
+        {data.low_spots.items.length === 0 ? (
+          <p className="pb-2 text-[0.78125rem] text-ink-soft">{t("views.terrain.noLowSpots")}</p>
+        ) : (
+          <table className="w-full text-[0.75rem]">
+            <thead>
+              <tr className="text-ink-soft">
+                <th className="py-1 text-left font-medium">{t("views.terrain.lowSpot")}</th>
+                <th className="py-1 text-right font-medium">{t("views.terrain.depth")}</th>
+                <th className="py-1 text-right font-medium">{t("views.terrain.capacity")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.low_spots.items.map((spot, i) => (
+                <tr key={i} className="border-t border-band">
+                  <td className="py-1">{page * data.low_spots.page_size + i + 1}</td>
+                  <td className="py-1 text-right font-mono">{showElevation(spot.max_depth_m, unit)}</td>
+                  <td className="py-1 text-right font-mono">{Math.round(spot.capacity_m3)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="mt-1 text-[0.6875rem] text-ink-soft">{t("views.terrain.capacityNote")}</p>
+        {data.low_spots.pages > 1 && (
+          <div className="mt-2 flex justify-end gap-2">
+            <button disabled={page <= 0} onClick={() => void run(page - 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.prev")}</button>
+            <span className="self-center font-mono text-[0.6875rem]">{pageLabel(page, data.low_spots.page_size, data.low_spots.total)}</span>
+            <button disabled={page + 1 >= data.low_spots.pages} onClick={() => void run(page + 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.next")}</button>
+          </div>
+        )}
+      </details>
+      {data.note && <p className="text-[0.75rem] text-ink-soft">{data.note}</p>}
+      <p className="text-[0.75rem] text-ink-soft">{data.caveat || t("views.terrain.caveat")}</p>
+    </div>
+  );
+}
+
+function LaterPane({ kind }: { kind: WaterView }) {
+  const t = useT();
+  const coarse = kind === "trench";
+  return (
+    <div className="mb-3 grid gap-2 rounded-md border border-dashed border-honey bg-panel px-3 py-3">
+      <p className="text-[0.78125rem] text-ink-soft">
+        {kind === "storm" ? t("views.terrain.stormLater") : t("views.terrain.trenchLater")}
+      </p>
+      {coarse && (
+        <p className="text-[0.75rem] text-ink-soft">{t("views.terrain.trenchCoarse")}</p>
+      )}
+      <div className="flex justify-end">
+        <button disabled className="min-h-11 rounded-full border border-rule px-4 text-[0.8125rem] text-ink-soft opacity-60">
+          {kind === "storm" ? t("views.terrain.runStorm") : t("views.terrain.runTrench")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function BalancePane({ region, onCost }: { region: SavedRegion; onCost?: (sats: number) => void }) {
+  const t = useT();
+  const u = useUnits();
+  const [data, setData] = useState<WaterBalanceResult | null>(null);
+  const [at, setAt] = useState<Date | null>(null);
+  const [profile, setProfile] = useState<SoilProfileResult | null>(null);
+  useEffect(() => {
+    let live = true;
+    void waterBalance(region.id).then((r) => {
+      if (!live || !r.success) return;
+      setData(r); setAt(new Date());
+    }).catch(() => { if (live) setData(null); });
+    void loadSoil(region.id).then((r) => { if (live && r.success) setProfile(r); }).catch(() => {});
+    return () => { live = false; };
+  }, [region.id]);
+  if (!data) return null;
+  return (
+    <div className="mt-3">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[0.78125rem] font-medium">{t("views.terrain.waterBalance")}</span>
+        <Provenance tool="goodearth_water_balance" at={at} onCost={onCost} />
+      </div>
+      <div className="rounded-md border border-rule bg-panel px-3 pt-2.5 pb-3">
+        <p className="mb-2.5 text-[0.78125rem] text-ink-soft">{waterLine(data, u.unit)}</p>
+        <WaterStrip data={data} blockId={region.id} holdsMm={profile?.column.awc_root_zone_mm.value ?? null} />
+        <SoilNote data={data} kind="water" />
+      </div>
+    </div>
+  );
+}
+
+function ParcelTab({
+  region, onCost, onView,
+}: {
+  region: SavedRegion; onCost?: (sats: number) => void; onView?: (v: "plots" | "account") => void;
+}) {
+  const t = useT();
+  const [address, setAddress] = useState("");
+  const [parcelId, setParcelId] = useState("");
+  const [owner, setOwner] = useState("");
+  const [town, setTown] = useState("");
+  const [state, setState] = useState("");
+  const [price, setPrice] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [data, setData] = useState<ParcelOutlineResult | null>(null);
+  const [at, setAt] = useState<Date | null>(null);
+  const [fault, setFault] = useState<{ kind: string; text: string } | null>(null);
+  const [page, setPage] = useState(0);
+  const [picked, setPicked] = useState<ParcelCandidate | null>(null);
+  const [saved, setSaved] = useState("");
+
+  useEffect(() => { void priceOf("goodearth_parcel_outline").then(setPrice); }, []);
+
+  const lookup = async (nextPage = 0, boundary?: SavedRegion["region"]) => {
+    const description = parcelQuery({ address, parcelId, owner, town, state });
+    if (!description && !boundary) {
+      setFault({ kind: "plain", text: t("views.terrain.parcelNeed") });
+      return;
+    }
+    setBusy(true); setFault(null); setSaved("");
+    try {
+      const r = await parcelOutline({
+        description: description || undefined,
+        state: state || undefined,
+        page: nextPage,
+        page_size: 20,
+        boundary,
+      });
+      setData(r); setAt(new Date()); setPage(nextPage);
+      setPicked(r.rows[0] ?? null);
+    } catch (e) {
+      setFault(plainFault(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const useBoundary = async () => {
+    if (!picked?.geometry) return;
+    try {
+      await saveBlock({ ...region, region: picked.geometry as SavedRegion["region"] });
+      setSaved(t("views.terrain.boundarySaved"));
+    } catch (e) {
+      setFault(plainFault(e));
+    }
+  };
+
+  return (
+    <div className="grid gap-3" {...tour("terrain.parcel")}>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t("views.terrain.address")}
+          className="min-h-11 rounded border border-rule bg-white px-3 text-[1rem]" />
+        <input value={parcelId} onChange={(e) => setParcelId(e.target.value)} placeholder={t("views.terrain.parcelId")}
+          className="min-h-11 rounded border border-rule bg-white px-3 text-[1rem]" />
+        <input value={owner} onChange={(e) => setOwner(e.target.value)} placeholder={t("views.terrain.owner")}
+          className="min-h-11 rounded border border-rule bg-white px-3 text-[1rem]" />
+        <div className="grid grid-cols-[1fr_4.5rem] gap-2">
+          <input value={town} onChange={(e) => setTown(e.target.value)} placeholder={t("views.terrain.town")}
+            className="min-h-11 rounded border border-rule bg-white px-3 text-[1rem]" />
+          <input value={state} onChange={(e) => setState(e.target.value)} placeholder={t("views.terrain.state")}
+            className="min-h-11 rounded border border-rule bg-white px-3 text-[1rem]" />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <span className="font-mono text-[0.75rem] text-ink-soft">
+          {t("views.terrain.cost")} <b className="text-ink">{price == null ? "—" : price}</b>
+        </span>
+        <button disabled={busy} onClick={() => void lookup(0)}
+          className="min-h-11 rounded-full border-[1.5px] border-ink bg-ink px-4 text-[0.8125rem] font-semibold text-paper disabled:opacity-50">
+          {busy ? t("views.terrain.reading") : t("views.terrain.findParcel")}
+        </button>
+      </div>
+      {fault && <Fault {...fault} onRetry={() => void lookup(page)} />}
+      {data && !fault && (
+        <>
+          <div className="flex justify-end"><Provenance tool="goodearth_parcel_outline" at={at} onCost={onCost} /></div>
+          {data.rows.length === 0 ? (
+            <div className="rounded-md border border-dashed border-rule px-4 py-4 text-center text-[0.78125rem] text-ink-soft">
+              <p>{data.message || t("views.terrain.noParcel")}</p>
+              {data.fallback === "draw_boundary" && (
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  <button onClick={() => void lookup(0, region.region)} className="min-h-11 rounded-full border border-rule px-4">
+                    {t("views.terrain.useDrawn")}
+                  </button>
+                  <button onClick={() => onView?.("plots")} className="min-h-11 rounded-full border border-rule px-4">
+                    {t("views.terrain.drawBoundary")}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-md border border-rule bg-panel">
+              <table className="w-full text-[0.75rem]">
+                <thead>
+                  <tr className="text-ink-soft">
+                    <th className="px-2 py-1.5 text-left font-medium">{t("views.terrain.candidate")}</th>
+                    <th className="px-2 py-1.5 text-right font-medium">{t("views.terrain.acres")}</th>
+                    <th className="px-2 py-1.5 text-left font-medium">{t("views.terrain.owner")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.rows.map((row) => (
+                    <tr key={row.candidate_id || row.parcel_id} className={`cursor-pointer border-t border-band ${picked === row ? "bg-band" : ""}`}
+                      onClick={() => setPicked(row)}>
+                      <td className="px-2 py-1.5">{row.parcel_id || row.label || row.address || "—"}</td>
+                      <td className="px-2 py-1.5 text-right font-mono">{row.acreage ?? "—"}</td>
+                      <td className="px-2 py-1.5">{row.owner || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {picked && (
+            <details className="rounded-md border border-rule bg-panel px-3 py-2">
+              <summary className="min-h-11 cursor-pointer text-[0.78125rem]">{t("views.terrain.grandList")}</summary>
+              <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 pb-2 text-[0.75rem]">
+                <dt className="text-ink-soft">{t("views.terrain.town")}</dt><dd className="text-right">{picked.town || "—"}</dd>
+                <dt className="text-ink-soft">{t("views.terrain.landUse")}</dt><dd className="text-right">{picked.land_use || "—"}</dd>
+                <dt className="text-ink-soft">{t("views.terrain.assessed")}</dt><dd className="text-right font-mono">{picked.assessed_total ?? "—"}</dd>
+                <dt className="text-ink-soft">{t("views.terrain.deed")}</dt><dd className="text-right font-mono">{[picked.deed_book, picked.deed_page].filter(Boolean).join(" / ") || "—"}</dd>
+              </dl>
+            </details>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <span className="font-mono text-[0.6875rem] text-ink-soft">{pageLabel(page, data.page_size || 20, data.total)}</span>
+            <button disabled={page <= 0} onClick={() => void lookup(page - 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.prev")}</button>
+            <button disabled={page + 1 >= (data.pages || 1)} onClick={() => void lookup(page + 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.next")}</button>
+            <button disabled={!picked?.geometry} onClick={() => void useBoundary()}
+              className="min-h-11 rounded-full border-[1.5px] border-ink bg-ink px-4 text-[0.8125rem] font-semibold text-paper disabled:opacity-50">
+              {t("views.terrain.useBoundary")}
+            </button>
+          </div>
+          {saved && <p className="text-right text-[0.75rem] text-growth">{saved}</p>}
+          {data.caveat && <p className="text-[0.75rem] text-ink-soft">{data.caveat}</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="px-2 py-2 text-center">
+      <div className="text-[0.6875rem] text-ink-soft">{label}</div>
+      <div className="figure text-[0.9375rem] font-semibold">{value}</div>
+    </div>
+  );
+}

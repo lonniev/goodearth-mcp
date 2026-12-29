@@ -918,6 +918,23 @@ const words: Translation = {
   "lib.glossary.awc.said": "मिट्टी जड़ों के लिए कितना पानी रख सकती है: क्षेत्र क्षमता (भीगने के बाद पानी निकल जाने पर जो बचता है) और म्लानि बिंदु (जो जड़ें अब नहीं खींच पातीं) के बीच का पानी। मिट्टी के हर सेंटीमीटर में यह एक अंश है, 0.16 का मतलब हर 10 cm में 16 mm; पहले मीटर तक जोड़ने पर यह प्लॉट की पानी की बाल्टी है, मिलीमीटर में। चिकनी मिट्टी और गाद रेत से ज़्यादा रखती हैं। यह इस तरह की मिट्टी के लिए सर्वेक्षण या मॉडल का आँकड़ा है, तुम्हारी मिट्टी का माप नहीं।",
   "lib.glossary.hydrologic_group.term": "जल-वैज्ञानिक मृदा समूह",
   "lib.glossary.hydrologic_group.said": "USDA के चार वर्ग, कि गीली मिट्टी में बारिश कितनी जल्दी समाती है। A खुलकर रिसती है (रेत); B मध्यम; C धीमे; D बहुत धीमे (चिकनी मिट्टी, या ऊँचा जल-स्तर), इसलिए पानी रुकता और बहता है। C/D जैसा दोहरा समूह बताता है कि मिट्टी बिना निकासी के और निकासी के साथ कैसी रहती है। C और D ज़मीन पर गीले दिन ज़्यादा टिकते हैं।",
+  "lib.guides.terrain.title": "भूभाग",
+  "lib.guides.terrain.eyebrow": "मिट्टी, धूप, पानी और पार्सल",
+  "lib.guides.terrain.said": "प्लॉट की मिट्टी, उस पर धूप, ऊँचाई और आसपास का पार्सल।",
+  "lib.tour.terrain.tabs.title": "Four tabs",
+  "lib.tour.terrain.tabs.says": "Soil, Sun, Water and Parcel. Each is one screen for the plot named above.",
+  "lib.tour.terrain.soil.title": "Soil",
+  "lib.tour.terrain.soil.says": "The soil profile, when the soil warms, and a lab test if you have one.",
+  "lib.tour.terrain.sun.title": "Sun",
+  "lib.tour.terrain.sun.says": "Hours of sun across the plot. Tap inside it for that spot.",
+  "lib.tour.terrain.sunview.title": "Garden or Solar",
+  "lib.tour.terrain.sunview.says": "Garden shows hours of light; Solar shows what panels would make.",
+  "lib.tour.terrain.water.title": "Water",
+  "lib.tour.terrain.water.says": "Elevation is the lidar view. Storm and Trench come later.",
+  "lib.tour.terrain.run.title": "View terrain",
+  "lib.tour.terrain.run.says": "The cost is shown before the run. Survey before digging.",
+  "lib.tour.terrain.parcel.title": "Parcel",
+  "lib.tour.terrain.parcel.says": "Find the parcel by address, id, or owner and town, then use it as the boundary.",
 };
 
 export default words;

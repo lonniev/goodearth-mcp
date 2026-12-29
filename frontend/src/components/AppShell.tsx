@@ -55,6 +55,8 @@ export const RAIL: RailItem[] = [
     // A cloud raining, not a sun: the sun now means the Sun layer on the map
     // and the screen's own brightness, and the Almanac is the weather.
     icon: I(<><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" /><path d="M16 14v6M8 14v6M12 16v6" /></>) },
+  { key: "terrain", label: "ui.appShell.rail.terrain", ready: true,
+    icon: I(<><path d="M2 19l6-9 4 5 3-4 7 8z" /><circle cx="12" cy="6" r="2" /></>) },
   { key: "crops", label: "ui.appShell.rail.flora", ready: true,
     icon: I(<><path d="M12 22V10M12 10c-5 0-8-3-8-8 5 0 8 3 8 8zM12 14c0-4 3-7 8-7 0 5-3 8-8 8" /></>) },
   { key: "pests", label: "ui.appShell.rail.pests", ready: true,

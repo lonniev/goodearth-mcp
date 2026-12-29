@@ -1003,6 +1003,23 @@ const words: Translation = {
   "lib.glossary.awc.said": "Cuánta agua puede guardar un suelo para las raíces: el agua entre la capacidad de campo (lo que queda cuando drena un empapado) y el punto de marchitez (lo que las raíces ya no pueden sacar). Por centímetro de suelo es una fracción, 0.16 quiere decir 16 mm por cada 10 cm; sumada en el primer metro es el balde de agua de la parcela en milímetros. La arcilla y el limo retienen más que la arena. Es la cifra del levantamiento o del modelo para este tipo de suelo, no una medición del tuyo.",
   "lib.glossary.hydrologic_group.term": "Grupo hidrológico de suelo",
   "lib.glossary.hydrologic_group.said": "Las cuatro clases del USDA según lo rápido que se infiltra la lluvia cuando el suelo ya está húmedo. A drena libremente (arenas); B moderadamente; C lentamente; D muy lentamente (arcillas, o capa freática alta), así que el agua se encharca y escurre. Un grupo doble como C/D es cómo se comporta el suelo sin drenar y drenado. Los periodos húmedos duran más en suelos C y D.",
+  "lib.guides.terrain.title": "Terreno",
+  "lib.guides.terrain.eyebrow": "suelo, sol, agua y la parcela",
+  "lib.guides.terrain.said": "El suelo de la parcela, el sol sobre ella, la elevación y la parcela alrededor.",
+  "lib.tour.terrain.tabs.title": "Four tabs",
+  "lib.tour.terrain.tabs.says": "Soil, Sun, Water and Parcel. Each is one screen for the plot named above.",
+  "lib.tour.terrain.soil.title": "Soil",
+  "lib.tour.terrain.soil.says": "The soil profile, when the soil warms, and a lab test if you have one.",
+  "lib.tour.terrain.sun.title": "Sun",
+  "lib.tour.terrain.sun.says": "Hours of sun across the plot. Tap inside it for that spot.",
+  "lib.tour.terrain.sunview.title": "Garden or Solar",
+  "lib.tour.terrain.sunview.says": "Garden shows hours of light; Solar shows what panels would make.",
+  "lib.tour.terrain.water.title": "Water",
+  "lib.tour.terrain.water.says": "Elevation is the lidar view. Storm and Trench come later.",
+  "lib.tour.terrain.run.title": "View terrain",
+  "lib.tour.terrain.run.says": "The cost is shown before the run. Survey before digging.",
+  "lib.tour.terrain.parcel.title": "Parcel",
+  "lib.tour.terrain.parcel.says": "Find the parcel by address, id, or owner and town, then use it as the boundary.",
 };
 
 export default words;

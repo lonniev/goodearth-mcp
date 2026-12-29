@@ -46,8 +46,8 @@ export interface SunLayerHandle {
   setArray: (s: ArraySize) => void;
 }
 
-export function useSunLayer(active: SavedRegion): SunLayerHandle {
-  const [on, setOn] = useState(false);
+export function useSunLayer(active: SavedRegion, startOn = false): SunLayerHandle {
+  const [on, setOn] = useState(startOn);
   const [view, setView] = useState<SunView>("garden");
   const [month, setMonth] = useState(JUNE);
   const [fullLeaf, setLeaf] = useState(false);

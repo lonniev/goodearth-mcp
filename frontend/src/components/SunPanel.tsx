@@ -45,7 +45,7 @@ export default function SunPanel({
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           {/* Two glyphs, no words: a sprout for the garden's light, a bolt
               for the power a panel would make. */}
-          <div className="flex shrink-0 overflow-hidden rounded-md border border-ink/30" role="group" aria-label={t("ui.sunPanel.whatToShow")} {...tour("plots.sunview")}>
+          <div className="flex shrink-0 overflow-hidden rounded-md border border-ink/30" role="group" aria-label={t("ui.sunPanel.whatToShow")} {...tour("terrain.sunview")}>
             {(["garden", "solar"] as SunView[]).map((v) => {
               const label = v === "garden" ? t("ui.sunPanel.garden") : t("ui.sunPanel.solar");
               return (

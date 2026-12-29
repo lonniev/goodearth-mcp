@@ -246,7 +246,7 @@ describe("the share button", () => {
 
   it("is given a sheet by every guided page", () => {
     const file: Record<(typeof GUIDED)[number], string> = {
-      plots: "Plots", ledger: "HeatLedger", almanac: "Almanac", crops: "Crops",
+      plots: "Plots", ledger: "HeatLedger", almanac: "Almanac", terrain: "Terrain", crops: "Crops",
       pests: "Pests", wildlife: "Wildlife", todo: "Todo", reports: "FieldReports",
     };
     for (const p of GUIDED) {

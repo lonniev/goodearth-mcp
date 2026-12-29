@@ -6,6 +6,7 @@ const words = {
   "ui.appShell.rail.dashboard": "Dashboard",
   // The weather and season page.
   "ui.appShell.rail.almanac": "Almanac",
+  "ui.appShell.rail.terrain": "Terrain",
   // Plants grown (crops, flowers, trees).
   "ui.appShell.rail.flora": "Flora",
   "ui.appShell.rail.pests": "Pests",

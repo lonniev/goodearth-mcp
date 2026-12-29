@@ -39,9 +39,7 @@ export const ledger = (t: Translate): Guide => ({
     ]},
     { emoji: "🔔", heading: t("howto.ledger.trends"), steps: [
       [t("howto.ledger.trend1"), t("howto.ledger.trend1Does")],
-      [t("howto.ledger.trend2"), t("howto.ledger.trend2Does")],
       [t("howto.ledger.trend3"), t("howto.ledger.trend3Does")],
-      [t("howto.ledger.trend4"), t("howto.ledger.trend4Does")],
       [t("howto.ledger.trend5"),
         <Tx ns={WORDS} k="howto.ledger.trend5Does" components={{ b: <b /> }} />],
       [t("howto.ledger.trend6"), t("howto.ledger.trend6Does")],
@@ -56,8 +54,8 @@ export const ledger = (t: Translate): Guide => ({
     say: t("howto.ledger.agentSay"),
     does: t("howto.ledger.agentDoes"),
     tools: [
-      "goodearth_gdd_season_curve", "goodearth_frost_window", "goodearth_soil_temp_projection",
-      "goodearth_disease_risk", "goodearth_drying_window", "goodearth_water_balance",
+      "goodearth_gdd_season_curve", "goodearth_frost_window",
+      "goodearth_disease_risk", "goodearth_drying_window",
       "goodearth_almanac",
     ],
   },

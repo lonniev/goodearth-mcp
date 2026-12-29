@@ -24,14 +24,14 @@ describe("the public set", () => {
     assert.deepEqual([...PUBLIC_VIEWS].sort(), [
       "about", "animal", "disease", "glossary",
       "how-almanac", "how-crops", "how-ledger", "how-pests", "how-plots",
-      "how-reports", "how-todo", "how-wildlife",
+      "how-reports", "how-terrain", "how-todo", "how-wildlife",
       "pest", "plant", "prices", "references", "tree", "welcome",
     ]);
   });
 
   it("does NOT include a page about someone's farm", () => {
     for (const shut of ["ledger", "plots", "crops", "wildlife", "todo",
-                        "reports", "almanac", "account"]) {
+                        "reports", "almanac", "terrain", "account"]) {
       assert.equal(isPublic(shut as never), false, `${shut} must stay behind the gate`);
     }
   });

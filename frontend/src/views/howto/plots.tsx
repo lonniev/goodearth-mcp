@@ -41,8 +41,6 @@ export const plots = (t: Translate): Guide => ({
       [t("howto.plots.read2"), t("howto.plots.read2Does")],
       [t("howto.plots.read3"), t("howto.plots.read3Does")],
       [t("howto.plots.read4"), t("howto.plots.read4Does")],
-      [t("howto.plots.read5"),
-        <Tx ns={WORDS} k="howto.plots.read5Does" components={{ b: <b /> }} />],
     ]},
     { emoji: "✏️", heading: t("howto.plots.change"), steps: [
       [t("howto.plots.change1"), t("howto.plots.change1Does")],
@@ -56,6 +54,6 @@ export const plots = (t: Translate): Guide => ({
     lead: t("howto.plots.agentLead"),
     say: t("howto.plots.agentSay"),
     does: <Tx ns={WORDS} k="howto.plots.agentDoes" components={{ code: <code /> }} />,
-    tools: ["goodearth_block_save", "goodearth_block_list", "goodearth_sunlight"],
+    tools: ["goodearth_block_save", "goodearth_block_list"],
   },
 });

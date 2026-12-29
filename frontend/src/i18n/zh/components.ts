@@ -792,6 +792,7 @@ const words: Translation = {
   "ui.soilNote.waterNoDays": "根区约 {{pct}}% 满（假设两周前是满的）。",
   "ui.soilNote.disease": "这里的土壤排水慢：湿润期比单看天气持续得更久。",
   "ui.soilNote.sowing": "这里的土壤排水慢，春雨后湿得更久，所以早期直播的种子会在冷湿的土里待得更久。",
+  "ui.appShell.rail.terrain": "地形",
 };
 
 export default words;

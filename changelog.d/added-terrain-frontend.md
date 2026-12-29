@@ -1,0 +1,2 @@
+- The rail gains Terrain, after Almanac: Soil, Sun, Water and Parcel for the plot in the top bar.
+- Soil and the lab soil test move off the Dashboard and the plot editor. Sun moves off My Plots. The water balance moves to Water. Elevation reads the lidar view; Storm and Trench say they come later.
