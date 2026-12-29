@@ -92,6 +92,7 @@ GROUND_TOOLS = (
     "pest_threshold", "calibration", "almanac", "review_roster", "pest_catalog",
     "wildlife_catalog", "wildlife_calendar", "crop_suitability", "planting_window",
     "calendar_dataset", "disease_risk", "drying_window", "water_balance", "soil_profile", "record_soil_test",
+    "terrain_view",
 )
 
 

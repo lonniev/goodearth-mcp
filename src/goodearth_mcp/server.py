@@ -273,6 +273,8 @@ LIFE_CYCLE_UUID            = "69c6b349-506a-5cb6-90da-31d2e581ca06"
 REFERENCE_REFRESH_UUID     = "466107e2-db81-5e65-a63a-a23bc19c2e21"
 SOIL_PROFILE_UUID          = "ec8312b1-3c48-5ce8-bb59-aa0db5e9d912"
 RECORD_SOIL_TEST_UUID      = "3e5606a7-092b-56c1-bd04-656e73f1455b"
+TERRAIN_VIEW_UUID          = "6d4bd377-4d93-5747-9d4d-370cc874670e"
+PARCEL_OUTLINE_UUID        = "66d18d6f-ba0d-5b9b-807e-99fc479ea25c"
 
 # A save with no id records a new row every time; a save with an id replaces
 # that row's payload. So it can overwrite, and repeating it can add more.
@@ -662,6 +664,22 @@ intent="Look up a plant's, pest's or animal's life cycle: every event a grower c
         title="Record a soil test",
         behavior=SAVES,
         intent="Record a lab soil test for a plot — pH, organic matter, P, K, CEC, nitrate — so it overrides the survey where it measured",
+    ),
+    ToolIdentity(
+        tool_id=TERRAIN_VIEW_UUID,
+        capability="terrain_view",
+        category="heavy",
+        title="Terrain view",
+        behavior=READS_REMOTE,
+        intent="Lidar terrain of a block — elevation, slope, hillshade, contours and low-spot capacity — from the best source that covers it",
+    ),
+    ToolIdentity(
+        tool_id=PARCEL_OUTLINE_UUID,
+        capability="parcel_outline",
+        category="read",
+        title="Parcel outline",
+        behavior=READS_REMOTE,
+        intent="Public parcel candidates from an address, a parcel id or an owner and town, with a drawn boundary where no free source covers the place",
     ),
 ]
 
@@ -3947,6 +3965,95 @@ async def record_soil_test(
             "for the bands this sample covers."
         ),
     }, await _unit_system(npub))
+
+
+@tool
+@runtime.paid_tool(TERRAIN_VIEW_UUID)
+async def terrain_view(
+    block: Annotated[str, BLOCK_FIELD],
+    page: Annotated[int, Field(description="Zero-based page of low spots.")] = 0,
+    page_size: Annotated[int, Field(description="Low spots per page, up to 100.")] = 20,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Lidar terrain of this block: elevation, slope, hillshade, contours and low spots.
+
+    The source is chosen by location: Vermont VCGI 2023 QL1 at 0.35 m, then
+    USGS 3DEP 1 m, then 3DEP 1/3 arc-second, then Copernicus GLO-30. A source
+    that is down fails the call. A coarser source is used only when the better
+    one has no coverage here.
+
+    Low spots are depression capacity, not storm ponding. The grid is capped
+    near 1,000,000 cells; a larger window is resampled and `cell_m` says so.
+    Every result says Survey before digging.
+
+    Args:
+        block: The ground to answer for — its id, its name, or an alias.
+        page: Zero-based page of low spots.
+        page_size: Low spots per page.
+    """
+    from goodearth_mcp.terrain_sources import TerrainSourceError
+    from goodearth_mcp.terrain_view import TerrainViewError
+    from goodearth_mcp.terrain_view import build_view as terrain_view_impl
+
+    parsed, found = await _block_region(npub, block)
+    geometry = found.get("geometry") if isinstance(found.get("geometry"), dict) else None
+    try:
+        answer = await asyncio.to_thread(
+            terrain_view_impl, parsed, geometry, page=page, page_size=page_size,
+        )
+    except (TerrainSourceError, TerrainViewError) as exc:
+        raise ValueError(str(exc)) from exc
+    answer["block_id"] = found["block_id"]
+    answer["block_name"] = found.get("name", "")
+    return answer
+
+
+@tool
+@runtime.paid_tool(PARCEL_OUTLINE_UUID)
+async def parcel_outline(
+    address: Annotated[str, Field(description="A street address, with town and state when known.")] = "",
+    parcel_id: Annotated[str, Field(description="A parcel id, such as a Vermont SPAN.")] = "",
+    owner: Annotated[str, Field(description="Owner name, used with town.")] = "",
+    town: Annotated[str, Field(description="Town or city.")] = "",
+    state: Annotated[str, Field(description="Two-letter state code, when the description does not name one.")] = "",
+    description: Annotated[str, Field(description="A free-text address, parcel id, or owner and town. Used when the separate fields are empty.")] = "",
+    page: Annotated[int, Field(description="Zero-based page number.")] = 0,
+    page_size: Annotated[int, Field(description="Candidates per page, up to 100.")] = 20,
+    boundary: Annotated[
+        dict[str, Any] | None,
+        Field(description="A GeoJSON Polygon drawn by the caller. Used only when no free parcel source covers the place."),
+    ] = None,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Public parcel candidates for an address, a parcel id, or an owner and town.
+
+    Covers Vermont (SPAN joined to the grand list, plus property transfers),
+    New Hampshire, Massachusetts, Maine, Connecticut, New York, North Carolina,
+    Florida, Wisconsin and Washington, with the Census geocoder for addresses.
+    Saving a candidate as the block boundary is a separate block_save.
+
+    A lookup that finds no match is a completed lookup and is charged. A source
+    outage raises and the fare is refunded. Where no free source covers the
+    place, pass a drawn `boundary` and it is returned labelled user-drawn.
+
+    Args:
+        address: Street address.
+        parcel_id: Parcel identifier.
+        owner: Owner name.
+        town: Town.
+        state: Two-letter state.
+        description: Free-text query when the fields above are empty.
+        page: Zero-based page.
+        page_size: Rows per page.
+        boundary: Optional drawn polygon.
+    """
+    from goodearth_mcp.parcels.outline import parcel_outline as outline_impl
+
+    _named_npub(npub)
+    return await outline_impl(
+        address=address, parcel_id=parcel_id, owner=owner, town=town, state=state,
+        description=description, page=page, page_size=page_size, boundary=boundary,
+    )
 
 
 def main() -> None:

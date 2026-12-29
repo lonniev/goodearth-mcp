@@ -7,7 +7,7 @@ import pytest
 import respx
 
 from goodearth_mcp import rasters
-from tests._tiff_fixtures import DEFLATE, NONE, ZSTD, Served, geotiff
+from tests._tiff_fixtures import DEFLATE, LERC, LZW, NONE, ZSTD, Served, geotiff
 
 
 @pytest.fixture(autouse=True)
@@ -130,3 +130,70 @@ def test_mercator_pixel_placement():
     w = rasters.Window(np.zeros((10, 10), np.uint8), page, 0, 0)
     row, col = w.pixel(np.array([0.0]), np.array([0.0]))
     assert row[0] == pytest.approx(10.0) and col[0] == pytest.approx(0.0)
+
+
+def test_geographic_pixel_placement_uses_longitude_and_latitude():
+    """EPSG:4326 pages place a pixel by treating x as longitude and y as latitude.
+
+    Pinned before projected lidar grids were added: canopy dates and GLO-30
+    still arrive as geographic degrees, and a reprojection step must not move
+    those pixels.
+    """
+    page = rasters.Page(
+        url="x", level=0, width=10, height=10, dtype=np.dtype(np.float32), compression=1, predictor=1,
+        tiled=False, chunk_w=10, chunk_h=1, offsets=np.zeros(10, np.uint64), bytecounts=np.zeros(10, np.uint64),
+        nodata=None, crs="EPSG:4326", x0=-73.0, y0=45.0, dx=0.01, dy=0.01,
+    )
+    w = rasters.Window(np.zeros((10, 10), np.float32), page, 0, 0)
+    row, col = w.pixel(np.array([44.995]), np.array([-72.995]))
+    assert row[0] == pytest.approx(0.5) and col[0] == pytest.approx(0.5)
+
+
+@respx.mock
+def test_lzw_tiles_with_the_float_predictor_decode_exactly():
+    """Vermont QL1 is LZW; 3DEP adds the floating-point predictor on top."""
+    rng = np.random.default_rng(3)
+    data = (rng.random((20, 18)) * 200.0).astype(np.float32)
+    url = "https://example.test/ql1.tif"
+    _serve(url, geotiff(data, x0=445200.0, y0=169400.0, dx=0.35, dy=0.35,
+                        compression=LZW, predictor=1, tile=8))
+    page = rasters.open_page(url, crs="EPSG:6589")
+    assert page.compression == LZW
+    out = rasters.read_window(page, 2, 17, 1, 16)
+    assert np.array_equal(out, data[2:17, 1:16])
+
+    url2 = "https://example.test/3dep.tif"
+    _serve(url2, geotiff(data, x0=639994.0, y0=4880006.0, dx=1.0, dy=1.0,
+                         compression=LZW, predictor=3, tile=8))
+    page2 = rasters.open_page(url2, crs="EPSG:26918")
+    out2 = rasters.read_window(page2, 0, 20, 0, 18)
+    assert np.allclose(out2, data)
+
+
+@respx.mock
+def test_lerc_tiles_decode_exactly():
+    data = (np.arange(48, dtype=np.float32).reshape(6, 8) * 0.25) + 100.0
+    url = "https://example.test/mosaic.tif"
+    _serve(url, geotiff(data, x0=424688.6, y0=279898.5, dx=0.35, dy=0.35,
+                        compression=LERC, tile=4, nodata=-999999))
+    page = rasters.open_page(url, crs="EPSG:6589")
+    assert page.compression == LERC and page.nodata == -999999
+    out = rasters.read_window(page, 1, 5, 2, 7)
+    assert np.allclose(out, data[1:5, 2:7])
+
+
+def test_projected_pixel_placement_reprojects_wgs84():
+    """A Vermont metre grid does not treat longitude as easting."""
+    page = rasters.Page(
+        url="x", level=0, width=4000, height=4000, dtype=np.dtype(np.float32),
+        compression=5, predictor=1, tiled=True, chunk_w=512, chunk_h=512,
+        offsets=np.zeros(64, np.uint64), bytecounts=np.zeros(64, np.uint64),
+        nodata=-999999, crs="EPSG:6589", x0=445200.0, y0=169400.0, dx=0.35, dy=0.35,
+    )
+    w = rasters.Window(np.zeros((10, 10), np.float32), page, 0, 0)
+    # Middlebury, inside the N1687E4459 tile whose origin was read from the file.
+    row, col = w.pixel(np.array([44.015]), np.array([-73.167]))
+    assert 0 < col[0] < 4000 and 0 < row[0] < 4000
+    # The old reader treated any non-Mercator CRS as degrees, which put this
+    # point thousands of pixels off the tile.
+    assert abs(col[0]) > 100
