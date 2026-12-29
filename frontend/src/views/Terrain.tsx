@@ -104,7 +104,7 @@ export default function Terrain({
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <PageTitle>{t("views.terrain.title")}</PageTitle>
       </div>
-      <div role="tablist" aria-label={t("views.terrain.tabs")} className="mb-3 flex gap-1.5 overflow-x-auto" {...tour("terrain.tabs")}>
+      <div role="tablist" aria-label={t("views.terrain.tabs")} className="mb-3 flex flex-wrap gap-1.5" {...tour("terrain.tabs")}>
         {TERRAIN_TABS.map((key) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={tab === key ? PILL_ON : PILL_OFF}>
@@ -232,13 +232,11 @@ function WaterTab({
       <div role="tablist" aria-label={t("views.terrain.waterViews")} className="mb-3 flex flex-wrap items-center gap-1.5" {...tour("terrain.water")}>
         {WATER_VIEWS.map((key) => (
           <button key={key} role="tab" aria-selected={water === key} onClick={() => setWater(key)}
-            className={`${water === key ? PILL_ON : PILL_OFF} inline-flex items-center gap-1`}>
+            className={water === key ? PILL_ON : PILL_OFF}>
             {t(`views.terrain.water.${key}`)}
-            {key !== "elevation" && (
-              <span className="rounded-full border border-honey px-1.5 font-mono text-[0.59375rem]">{t("views.terrain.comingLater")}</span>
-            )}
           </button>
         ))}
+        <span className="font-mono text-[0.6875rem] text-ink-soft">{t("views.terrain.comingLater")}</span>
       </div>
       {water === "elevation" && <ElevationPane region={region} unit={unit} onCost={onCost} />}
       {water !== "elevation" && <LaterPane kind={water} />}
@@ -461,16 +459,16 @@ function ParcelTab({
     <div className="grid gap-3" {...tour("terrain.parcel")}>
       <div className="grid gap-2 sm:grid-cols-2">
         <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t("views.terrain.address")}
-          className="min-h-11 rounded border border-rule bg-white px-3 text-[1rem]" />
+          className="min-h-11 w-full rounded border border-rule bg-white px-3 text-[1rem]" />
         <input value={parcelId} onChange={(e) => setParcelId(e.target.value)} placeholder={t("views.terrain.parcelId")}
-          className="min-h-11 rounded border border-rule bg-white px-3 text-[1rem]" />
+          className="min-h-11 w-full rounded border border-rule bg-white px-3 text-[1rem]" />
         <input value={owner} onChange={(e) => setOwner(e.target.value)} placeholder={t("views.terrain.owner")}
-          className="min-h-11 rounded border border-rule bg-white px-3 text-[1rem]" />
-        <div className="grid grid-cols-[1fr_4.5rem] gap-2">
+          className="min-h-11 w-full rounded border border-rule bg-white px-3 text-[1rem]" />
+        <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-[1fr_5.5rem]">
           <input value={town} onChange={(e) => setTown(e.target.value)} placeholder={t("views.terrain.town")}
-            className="min-h-11 rounded border border-rule bg-white px-3 text-[1rem]" />
+            className="min-h-11 w-full rounded border border-rule bg-white px-3 text-[1rem]" />
           <input value={state} onChange={(e) => setState(e.target.value)} placeholder={t("views.terrain.state")}
-            className="min-h-11 rounded border border-rule bg-white px-3 text-[1rem]" />
+            className="min-h-11 w-full rounded border border-rule bg-white px-3 text-[1rem]" />
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">

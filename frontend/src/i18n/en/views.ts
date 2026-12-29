@@ -161,6 +161,7 @@ const words = {
   // How a page works (the guide frame; {{page}} is a page's name, e.g. "Flora")
   "views.howTo.title": "How {{page}} works",
   "views.howTo.open": "Open {{page}}",
+  "views.howTo.openShort": "Open",
   "views.howTo.goTo": "Go to {{page}}",
   "views.howTo.guides": "Guides",
   "views.howTo.allGuides": "All the guides",
@@ -1419,7 +1420,7 @@ const words = {
   "views.terrain.water.elevation": "Elevation",
   "views.terrain.water.storm": "Storm",
   "views.terrain.water.trench": "Trench",
-  "views.terrain.comingLater": "Coming later",
+  "views.terrain.comingLater": "Storm and Trench come later",
   "views.terrain.cost": "Cost",
   "views.terrain.viewTerrain": "View terrain",
   "views.terrain.hillshade": "Hillshade of this plot",

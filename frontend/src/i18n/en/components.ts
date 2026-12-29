@@ -648,6 +648,7 @@ const words = {
   "ui.barometer.pressure": "pressure",
   // Tour.tsx
   "ui.tour.showMe": "Show me on the page",
+  "ui.tour.showMeShort": "Show me",
   "ui.tour.walkMe": "Walk me through the page itself",
   // GuideButton.tsx
   "ui.guideButton.label": "How this page works",

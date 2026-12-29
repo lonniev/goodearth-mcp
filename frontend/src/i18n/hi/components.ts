@@ -793,6 +793,7 @@ const words: Translation = {
   "ui.soilNote.disease": "यहाँ की मिट्टी धीरे सूखती है: गीले दिन सिर्फ़ मौसम से दिखने से ज़्यादा टिकते हैं।",
   "ui.soilNote.sowing": "यहाँ की मिट्टी धीरे सूखती है और वसंत की बारिश के बाद देर तक गीली रहती है, इसलिए जल्दी सीधे बोया बीज ठंडी, गीली ज़मीन में ज़्यादा देर पड़ा रहता है।",
   "ui.appShell.rail.terrain": "भूभाग",
+  "ui.tour.showMeShort": "दिखाएँ",
 };
 
 export default words;

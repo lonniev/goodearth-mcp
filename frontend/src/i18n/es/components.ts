@@ -813,6 +813,7 @@ const words: Translation = {
   "ui.soilNote.disease": "Aquí el suelo drena despacio: los periodos húmedos duran más de lo que muestra el clima por sí solo.",
   "ui.soilNote.sowing": "Aquí el suelo drena despacio y sigue húmedo más tiempo tras la lluvia de primavera, así que la semilla sembrada directo y temprano pasa más tiempo en tierra fría y mojada.",
   "ui.appShell.rail.terrain": "Terreno",
+  "ui.tour.showMeShort": "Ver",
 };
 
 export default words;

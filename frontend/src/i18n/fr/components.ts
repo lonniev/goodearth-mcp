@@ -793,6 +793,7 @@ const words: Translation = {
   "ui.soilNote.disease": "Ici le sol se ressuie lentement : les périodes humides durent plus longtemps que la météo seule ne le montre.",
   "ui.soilNote.sowing": "Ici le sol se ressuie lentement et reste humide plus longtemps après les pluies de printemps, donc une graine semée tôt en direct reste plus longtemps dans une terre froide et mouillée.",
   "ui.appShell.rail.terrain": "Terrain",
+  "ui.tour.showMeShort": "Voir",
 };
 
 export default words;

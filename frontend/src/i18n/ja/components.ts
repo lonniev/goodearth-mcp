@@ -797,6 +797,7 @@ const words: Translation = {
   "ui.soilNote.disease": "ここの土は水はけが遅く、湿った期間は天気から分かるより長く続きます。",
   "ui.soilNote.sowing": "ここの土は水はけが遅く、春の雨のあと長く湿ったままなので、早めに直まきした種は冷たく湿った土に長くとどまります。",
   "ui.appShell.rail.terrain": "地形",
+  "ui.tour.showMeShort": "見る",
 };
 
 export default words;
