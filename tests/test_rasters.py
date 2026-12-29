@@ -130,3 +130,49 @@ def test_mercator_pixel_placement():
     w = rasters.Window(np.zeros((10, 10), np.uint8), page, 0, 0)
     row, col = w.pixel(np.array([0.0]), np.array([0.0]))
     assert row[0] == pytest.approx(10.0) and col[0] == pytest.approx(0.0)
+
+
+def test_geographic_pixel_placement_uses_longitude_and_latitude():
+    """EPSG:4326 pages place a pixel by treating x as longitude and y as latitude.
+
+    Pinned before projected lidar grids were added: canopy dates and GLO-30
+    still arrive as geographic degrees, and a reprojection step must not move
+    those pixels.
+    """
+    page = rasters.Page(
+        url="x", level=0, width=10, height=10, dtype=np.dtype(np.float32), compression=1, predictor=1,
+        tiled=False, chunk_w=10, chunk_h=1, offsets=np.zeros(10, np.uint64), bytecounts=np.zeros(10, np.uint64),
+        nodata=None, crs="EPSG:4326", x0=-73.0, y0=45.0, dx=0.01, dy=0.01,
+    )
+    w = rasters.Window(np.zeros((10, 10), np.float32), page, 0, 0)
+    row, col = w.pixel(np.array([44.995]), np.array([-72.995]))
+    assert row[0] == pytest.approx(0.5) and col[0] == pytest.approx(0.5)
+
+
+@respx.mock
+def test_lzw_compression_is_refused_until_the_reader_gains_it():
+    """Pinned: the reader decoded only uncompressed, Deflate and zstd.
+
+    Vermont QL1 tiles and both 3DEP products are LZW, so this refusal is the
+    behaviour phase 1 replaces. The assertion is rewritten when LZW lands.
+    """
+    data = np.arange(16, dtype=np.float32).reshape(4, 4)
+    url = "https://example.test/lzw.tif"
+    # Compression code 5 is LZW. The payload is unused: open_page refuses first.
+    blob = bytearray(geotiff(data, x0=-73.0, y0=45.0, dx=0.01, dy=0.01, compression=NONE, tile=4))
+    # Rewrite the compression tag value in the IFD. Classic TIFF, little-endian.
+    # Find tag 259 (compression) — the fixture writes it as a SHORT in the entry.
+    import struct
+    ifd = 8
+    n = struct.unpack_from("<H", blob, ifd)[0]
+    for i in range(n):
+        off = ifd + 2 + i * 12
+        tag, kind, count = struct.unpack_from("<HHI", blob, off)
+        if tag == 259:
+            struct.pack_into("<H", blob, off + 8, 5)
+            break
+    else:
+        raise AssertionError("fixture has no compression tag")
+    _serve(url, bytes(blob))
+    with pytest.raises(rasters.RasterError, match="compression 5"):
+        rasters.open_page(url)
