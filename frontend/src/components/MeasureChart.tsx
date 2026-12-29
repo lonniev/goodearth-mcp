@@ -11,8 +11,10 @@ import { type ReactNode, useMemo, useRef } from "react";
 import type { Measure } from "../lib/mcp";
 import { dateTicks, labelFits, spaceTicks } from "../lib/dateTicks";
 import { drawWidth } from "../lib/chartBox";
+import { cumulativeOf } from "../lib/cumulative";
 import { useBoxWidth } from "../lib/useBoxWidth";
 import { useFrameHeight } from "../lib/useFrameHeight";
+import { useChartFrame } from "./ui";
 import { useChartZoom, windowToDomain } from "../lib/useChartZoom";
 import Term from "./Term";
 import ZoomControls, { AxisZoom } from "./ZoomControls";
@@ -23,7 +25,16 @@ import { useT, WORDS } from "../i18n";
 /// fixed 740-unit drawing held at a 520 px minimum, which on a phone ran each
 /// chart 229 px past the right edge of its card — cutting off exactly the
 /// recent weeks and the forecast.
-const L = 46, RIGHT_PAD = 14, T = 10;
+const L = 46, RIGHT_PAD = 14, T_TOP = 10;
+/// Top margin when the season total's axis names its unit above the plot,
+/// clear of the axis's highest label.
+const T_TOTAL = 20;
+/// The right gutter when an accumulating measure carries its season total on
+/// a second axis there: room for a label such as "43.04".
+const RIGHT_AXIS = 40;
+/// The season total is drawn in the accrual green the Heat Ledger uses for
+/// progress, so it reads apart from the daily readings in their own colour.
+const TOTAL = "var(--color-growth)";
 /// The height on the page. Full screen takes the height the frame has left —
 /// a wide, short strip across an iPad was most of a screen of nothing.
 const H_INLINE = 150, H_FULL_MAX = 2000;
@@ -47,10 +58,19 @@ export default function MeasureChart({
   const t = useT();
   const { ref: box, width: boxW } = useBoxWidth<HTMLDivElement>();
   const W = drawWidth(boxW);
-  const R = W - RIGHT_PAD;
+  // An accumulating measure (rain) also shows its season-to-date total, on a
+  // right-hand axis of its own. Summed from the season start, whatever the
+  // zoom window shows.
+  const cum = useMemo(() => (measure.accumulates ? cumulativeOf(measure) : null), [measure]);
+  const R = W - (cum ? RIGHT_AXIS : RIGHT_PAD);
   const card = useRef<HTMLDivElement | null>(null);
   const H = useFrameHeight({ inline: H_INLINE, max: H_FULL_MAX, width: W, card });
   const B = H - AXIS_H;
+  const T = cum ? T_TOTAL : T_TOP;
+  // On the page, the frame's enlarge button sits over the card's top right
+  // corner, exactly where the season total's axis writes its unit and its
+  // highest label. Full screen moves that button up beside the title.
+  const { full } = useChartFrame();
   // The gutters are fixed pixels, so the drag zones are this drawing's own
   // fractions rather than the 740-wide defaults.
   const { zoom, zoomX, zoomY, reset, isZoomed, svgRef } =
@@ -112,8 +132,41 @@ export default function MeasureChart({
     const mid = (vLo + vHi) / 2;
     const gridVals = [vLo + (vHi - vLo) * 0.15, mid, vHi - (vHi - vLo) * 0.15];
 
-    return { x, y, path, bandPath, ticks, gridVals, act, fc, total };
-  }, [measure, zoom, dates, forecastDates, W, R, B]);
+    // The season total's own scale: from zero to the highest total drawn,
+    // the forecast's and the normal's included. Not zoomed with the daily
+    // axis, so the whole climb stays in view.
+    let totals: null | {
+      y2: (v: number) => number;
+      actualPath: string;
+      forecastPath: string;
+      normalPath: string;
+      ticks: number[];
+      end: { i: number; v: number } | null;
+    } = null;
+    if (cum) {
+      const top = Math.max(0, ...cum.actual, ...cum.forecast, ...cum.normal);
+      const hi = top > 0 ? top * 1.06 : 1;
+      const y2 = (v: number) => B - (v * (B - T)) / hi;
+      const line = (vals: number[], offset: number) =>
+        vals.map((v, k) => `${k ? "L" : "M"}${x(k + offset).toFixed(1)} ${y2(v).toFixed(1)}`).join(" ");
+      const lastActual = cum.actual.length - 1;
+      totals = {
+        y2,
+        actualPath: line(cum.actual, 0),
+        // Starts on the last recorded day's total, so the dashed forecast
+        // carries on from where the season stands rather than jumping.
+        forecastPath: cum.forecast.length
+          ? line(lastActual >= 0 ? [cum.actual[lastActual], ...cum.forecast] : cum.forecast,
+            lastActual >= 0 ? lastActual : 0)
+          : "",
+        normalPath: line(cum.normal.slice(0, total), 0),
+        ticks: [0.25, 0.5, 0.75, 1].map((f) => top * f),
+        end: lastActual >= 0 ? { i: lastActual, v: cum.actual[lastActual] } : null,
+      };
+    }
+
+    return { x, y, path, bandPath, ticks, gridVals, act, fc, total, totals };
+  }, [measure, cum, zoom, dates, forecastDates, W, R, B]);
 
   if (!view) {
     return (
@@ -123,7 +176,7 @@ export default function MeasureChart({
     );
   }
 
-  const { x, y, path, bandPath, ticks, gridVals, act, fc } = view;
+  const { x, y, path, bandPath, ticks, gridVals, act, fc, totals } = view;
   // Inches, hours and mph mean the same thing in both scales; a degree series
   // and a pressure series are converted, and the axis says which scale it is
   // in. The shape is untouched — a linear rescale of the labels, not of the
@@ -138,8 +191,8 @@ export default function MeasureChart({
     : barometric ? u.pressureUnit.trim() : measure.unit;
 
   return (
-    <div ref={card} className="rounded-md border border-rule bg-panel px-2.5 pt-2.5 pb-1.5">
-      <div className="mb-1 flex flex-wrap items-baseline gap-2 px-1">
+    <div ref={card} className={`rounded-md border border-rule bg-panel px-2.5 pt-2.5 pb-1.5 ${cum && !full ? "pr-16" : ""}`}>
+      <div className={`mb-1 flex flex-wrap items-baseline gap-2 px-1 ${cum ? "pr-11" : ""}`}>
         <span className="figure text-[0.9375rem] font-semibold">
           {emoji && <span className="mr-1.5">{emoji}</span>}{label}
         </span>
@@ -168,6 +221,20 @@ export default function MeasureChart({
               vars={{ value: measure.latest != null ? show(measure.latest) : "—", unit: unitLabel }}
               components={{ b: <b className="figure text-ink" /> }} />
             {measure.normal_today && ` · ${t("ui.measureChart.normal", { n: show(measure.normal_today.mean) })}`}
+          </span>
+        )}
+        {totals && (
+          <span className="flex flex-wrap items-center gap-1.5 text-[0.65625rem] text-ink-soft">
+            <span className="data inline-flex items-center gap-1 rounded-full bg-band px-1.5 py-[1px]">
+              <svg width="16" height="6" aria-hidden="true"><line x1="0" x2="16" y1="3" y2="3" stroke={TOTAL} strokeWidth="2.4" /></svg>
+              {t("ui.measureChart.seasonTotal")}
+            </span>
+            {totals.normalPath && (
+              <span className="data inline-flex items-center gap-1 rounded-full bg-band px-1.5 py-[1px]">
+                <svg width="16" height="6" aria-hidden="true"><line x1="0" x2="16" y1="3" y2="3" stroke="var(--color-ink-soft)" strokeWidth="1.4" strokeDasharray="3 2" /></svg>
+                {t("ui.measureChart.normalTotal")}
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -202,6 +269,21 @@ export default function MeasureChart({
           {fc.length > 0 && (
             <path d={path(fc, act.length)} fill="none" stroke={color} strokeWidth={1.8} strokeDasharray="5 3" />
           )}
+          {totals && (
+            <>
+              {totals.normalPath && (
+                <path d={totals.normalPath} fill="none" stroke="var(--color-ink-soft)" strokeWidth={1.2}
+                  strokeDasharray="3 3" opacity={0.7} />
+              )}
+              <path d={totals.actualPath} fill="none" stroke={TOTAL} strokeWidth={2.2} opacity={0.9} />
+              {totals.forecastPath && (
+                <path d={totals.forecastPath} fill="none" stroke={TOTAL} strokeWidth={2.2} strokeDasharray="5 3" opacity={0.9} />
+              )}
+              {totals.end && (
+                <circle cx={x(totals.end.i)} cy={totals.y2(totals.end.v)} r={3} fill={TOTAL} />
+              )}
+            </>
+          )}
         </g>
 
         {/* A month boundary is drawn darker than the days inside it, so the
@@ -215,6 +297,24 @@ export default function MeasureChart({
           </text>
         ))}
         <line x1={L} x2={R} y1={B} y2={B} stroke="var(--color-ink)" strokeWidth={1.2} />
+
+        {/* The season total's axis, on the right, in the total's own colour. */}
+        {totals && (
+          <g data-total-axis>
+            <line x1={R} x2={R} y1={T} y2={B} stroke={TOTAL} strokeWidth={1} opacity={0.6} />
+            {totals.ticks.map((g, i) => (
+              <g key={i}>
+                <line x1={R} x2={R + 3} y1={totals.y2(g)} y2={totals.y2(g)} stroke={TOTAL} strokeWidth={1} opacity={0.6} />
+                <text x={R + 5} y={totals.y2(g) + 3} fontSize={9} fill={TOTAL} fontFamily="var(--font-data)">
+                  {g.toFixed(decimals)}
+                </text>
+              </g>
+            ))}
+            <text x={W - 2} y={11} textAnchor="end" fontSize={8} fill={TOTAL} fontFamily="var(--font-data)">
+              {t("ui.measureChart.totalUnit", { unit: unitLabel })}
+            </text>
+          </g>
+        )}
       </svg>
       </div>
       </div>
