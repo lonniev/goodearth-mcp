@@ -9,7 +9,7 @@ import { isPublic, VIEW_KEYS } from "./views.ts";
 describe("the guided pages", () => {
   it("are the working pages on the rail, and nothing else", () => {
     assert.deepEqual([...GUIDED], [
-      "plots", "ledger", "almanac", "crops", "pests", "wildlife", "todo", "reports",
+      "plots", "ledger", "almanac", "terrain", "crops", "pests", "wildlife", "todo", "reports",
     ]);
   });
 

@@ -918,6 +918,23 @@ const words: Translation = {
   "lib.glossary.awc.said": "土壤能为根系保存多少水：田间持水量（浸透后排干剩下的水）与凋萎点（根已吸不出的水）之间的那部分。每厘米土壤里它是一个比例，0.16 表示每 10 cm 有 16 mm；把最初一米加起来，就是这块地以毫米计的蓄水桶。黏土和粉砂比砂土保得多。这是调查或模型给这类土壤的数值，不是你土壤的实测。",
   "lib.glossary.hydrologic_group.term": "水文土壤组",
   "lib.glossary.hydrologic_group.said": "USDA 按土壤湿润后雨水下渗快慢分的四类。A 渗得畅快（砂土）；B 中等；C 较慢；D 很慢（黏土，或地下水位高），所以积水并产生径流。C/D 这样的双重组表示未排水和已排水时的表现。C 和 D 类土地上，湿润期持续更久。",
+  "lib.guides.terrain.title": "地形",
+  "lib.guides.terrain.eyebrow": "土壤、日照、水和地块边界",
+  "lib.guides.terrain.said": "地块下的土壤、日照、高程和周围的权属边界。",
+  "lib.tour.terrain.tabs.title": "四个页签",
+  "lib.tour.terrain.tabs.says": "土壤、日照、水和地块。每个都是上方所选地块的一屏。",
+  "lib.tour.terrain.soil.title": "土壤",
+  "lib.tour.terrain.soil.says": "土壤剖面、地温何时回升，以及你有的化验结果。",
+  "lib.tour.terrain.sun.title": "日照",
+  "lib.tour.terrain.sun.says": "地块上的日照时数。点地块内部查看该点。",
+  "lib.tour.terrain.sunview.title": "园艺或光伏",
+  "lib.tour.terrain.sunview.says": "园艺显示光照时数；光伏显示光伏板能发多少电。",
+  "lib.tour.terrain.water.title": "水",
+  "lib.tour.terrain.water.says": "高程是激光雷达视图。暴雨和沟渠稍后提供。",
+  "lib.tour.terrain.run.title": "查看地形",
+  "lib.tour.terrain.run.says": "运行前会显示费用。开挖前先测量。",
+  "lib.tour.terrain.parcel.title": "地块边界",
+  "lib.tour.terrain.parcel.says": "按地址、编号，或业主加城镇查找地块，再把它用作边界。",
 };
 
 export default words;

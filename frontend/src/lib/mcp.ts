@@ -124,6 +124,8 @@ export const TOOL_ID: Record<string, string> = {
   goodearth_sunlight: "64b04d3a-134c-5c42-85f6-e5a97eb3322d",
   goodearth_soil_profile: "ec8312b1-3c48-5ce8-bb59-aa0db5e9d912",
   goodearth_record_soil_test: "3e5606a7-092b-56c1-bd04-656e73f1455b",
+  goodearth_terrain_view: "6d4bd377-4d93-5747-9d4d-370cc874670e",
+  goodearth_parcel_outline: "66d18d6f-ba0d-5b9b-807e-99fc479ea25c",
 };
 
 /// The fare for one of this operator's tools, by its runtime name. Null when
@@ -584,6 +586,98 @@ export interface WaterBalanceResult extends SoilAddition {
 /// Rain against what the air pulls out of this ground, and the model's soil moisture.
 export async function waterBalance(block: string): Promise<WaterBalanceResult> {
   return callTool<WaterBalanceResult>("water_balance", { block });
+}
+
+export interface TerrainEnvelope {
+  value: number | null;
+  source: string;
+  derived: boolean;
+  p05: number | null;
+  p95: number | null;
+  as_of: string | null;
+  reason: string | null;
+}
+
+export interface TerrainViewResult {
+  success: boolean;
+  error?: string;
+  elevation_m: TerrainEnvelope;
+  elevation_min_m: TerrainEnvelope;
+  elevation_max_m: TerrainEnvelope;
+  relief_m: TerrainEnvelope;
+  slope_deg: TerrainEnvelope;
+  cell_m: number;
+  native_resolution_m: number;
+  layers: { terrain: { source: string; resolution_m: number; grade: string } };
+  feeds: { name: string; role: string; resolution_m: number; attribution: string; license: string }[];
+  grade: string;
+  note: string;
+  caveat: string;
+  hillshade_png: string;
+  contour_png: string;
+  low_spots: {
+    items: { cells: number; capacity_m3: number; max_depth_m: number; kind: string }[];
+    total: number;
+    page: number;
+    page_size: number;
+    pages: number;
+    label: string;
+  };
+  as_of: string;
+  block_id?: string;
+  block_name?: string;
+}
+
+/// Lidar terrain of one block. Charged when it answers; a source outage raises.
+export async function terrainView(block: string, page = 0, pageSize = 20): Promise<TerrainViewResult> {
+  return callTool<TerrainViewResult>("terrain_view", { block, page, page_size: pageSize });
+}
+
+export interface ParcelCandidate {
+  candidate_id?: string;
+  parcel_id?: string;
+  address?: string;
+  town?: string;
+  owner?: string;
+  acreage?: number | null;
+  assessed_land?: number | null;
+  assessed_total?: number | null;
+  assessed_year?: number | null;
+  deed_book?: string;
+  deed_page?: string;
+  land_use?: string;
+  source_name?: string;
+  label?: string;
+  geometry?: { type: string; coordinates: number[][][] } | null;
+}
+
+export interface ParcelOutlineResult {
+  success: boolean;
+  status?: string;
+  message?: string;
+  error?: string;
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+  rows: ParcelCandidate[];
+  fallback?: string;
+  caveat?: string;
+}
+
+/// Public parcel candidates. A miss is a completed lookup and is charged.
+export async function parcelOutline(args: {
+  description?: string;
+  address?: string;
+  parcel_id?: string;
+  owner?: string;
+  town?: string;
+  state?: string;
+  page?: number;
+  page_size?: number;
+  boundary?: Region;
+}): Promise<ParcelOutlineResult> {
+  return callTool<ParcelOutlineResult>("parcel_outline", args);
 }
 
 /// What the plot's kept soil profile added to a weather tool's answer. Absent

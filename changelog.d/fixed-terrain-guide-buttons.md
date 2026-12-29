@@ -1,0 +1,1 @@
+- The How Terrain guide buttons use short labels so they stay on one line on a phone. The new Terrain strings are translated in Spanish, French, Hindi, Japanese and Chinese.

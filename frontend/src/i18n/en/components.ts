@@ -6,6 +6,7 @@ const words = {
   "ui.appShell.rail.dashboard": "Dashboard",
   // The weather and season page.
   "ui.appShell.rail.almanac": "Almanac",
+  "ui.appShell.rail.terrain": "Terrain",
   // Plants grown (crops, flowers, trees).
   "ui.appShell.rail.flora": "Flora",
   "ui.appShell.rail.pests": "Pests",
@@ -650,6 +651,7 @@ const words = {
   "ui.barometer.pressure": "pressure",
   // Tour.tsx
   "ui.tour.showMe": "Show me on the page",
+  "ui.tour.showMeShort": "Show me",
   "ui.tour.walkMe": "Walk me through the page itself",
   // GuideButton.tsx
   "ui.guideButton.label": "How this page works",

@@ -918,6 +918,23 @@ const words: Translation = {
   "lib.glossary.awc.said": "Combien d'eau un sol peut garder pour les racines : l'eau entre la capacité au champ (ce qui reste quand une averse s'est égouttée) et le point de flétrissement (ce que les racines ne peuvent plus extraire). Par centimètre de sol c'est une fraction, 0,16 voulant dire 16 mm pour 10 cm ; additionnée sur le premier mètre, c'est le réservoir de la parcelle en millimètres. L'argile et le limon en gardent plus que le sable. C'est le chiffre du relevé ou du modèle pour ce type de sol, pas une mesure du tien.",
   "lib.glossary.hydrologic_group.term": "Groupe hydrologique de sol",
   "lib.glossary.hydrologic_group.said": "Les quatre classes de l'USDA selon la vitesse à laquelle la pluie s'infiltre une fois le sol humide. A draine librement (sables) ; B modérément ; C lentement ; D très lentement (argiles, ou nappe haute), donc l'eau stagne et ruisselle. Un groupe double comme C/D décrit le sol non drainé puis drainé. Les périodes humides durent plus longtemps sur un sol C ou D.",
+  "lib.guides.terrain.title": "Terrain",
+  "lib.guides.terrain.eyebrow": "sol, soleil, eau et la parcelle",
+  "lib.guides.terrain.said": "Le sol de la parcelle, le soleil dessus, l'altitude et la parcelle autour.",
+  "lib.tour.terrain.tabs.title": "Quatre onglets",
+  "lib.tour.terrain.tabs.says": "Sol, Soleil, Eau et Parcelle. Chacun est un écran pour la parcelle nommée en haut.",
+  "lib.tour.terrain.soil.title": "Sol",
+  "lib.tour.terrain.soil.says": "Le profil du sol, quand il se réchauffe, et une analyse de labo si vous en avez une.",
+  "lib.tour.terrain.sun.title": "Soleil",
+  "lib.tour.terrain.sun.says": "Les heures de soleil sur la parcelle. Touchez l'intérieur pour ce point.",
+  "lib.tour.terrain.sunview.title": "Jardin ou panneaux",
+  "lib.tour.terrain.sunview.says": "Jardin montre les heures de lumière ; Solaire montre ce que des panneaux produiraient.",
+  "lib.tour.terrain.water.title": "Eau",
+  "lib.tour.terrain.water.says": "Altitude est la vue lidar. Orage et Tranchée viennent plus tard.",
+  "lib.tour.terrain.run.title": "Voir le terrain",
+  "lib.tour.terrain.run.says": "Le coût s'affiche avant le calcul. Relevez avant de creuser.",
+  "lib.tour.terrain.parcel.title": "La parcelle",
+  "lib.tour.terrain.parcel.says": "Trouvez la parcelle par adresse, identifiant, ou propriétaire et commune, puis prenez-la comme limite.",
 };
 
 export default words;

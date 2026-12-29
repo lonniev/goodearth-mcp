@@ -16,7 +16,7 @@ export function TourButton({ page, onView }: {
   const replay = useTourReplay();
   const t = useT();
   return (
-    <IconButton path={ICON.explore} label={t("ui.tour.showMe")} tone="quiet"
+    <IconButton path={ICON.explore} label={t("ui.tour.showMeShort")} tone="quiet"
       title={t("ui.tour.walkMe")}
       onClick={() => { replay(page); onView(page); }} />
   );

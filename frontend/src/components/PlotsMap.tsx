@@ -34,6 +34,8 @@ export interface SunControl {
   /// The array on the selected spot, metres, and the drag that resizes it.
   array: ArraySize;
   onResize: (s: ArraySize) => void;
+  /// The Sun tab draws the layer with no on/off button.
+  hideToggle?: boolean;
 }
 
 export default function PlotsMap({ plots, activeId, onPick, sun, focus = 0, hidden = [], onFramed }: {
@@ -194,22 +196,6 @@ export default function PlotsMap({ plots, activeId, onPick, sun, focus = 0, hidd
 
       <EnlargeButton big={size.big} onClick={size.toggle} label={t("ui.plotsMap.theMap")} />
 
-      {sun && (
-        <button
-          onClick={sun.onToggle}
-          aria-pressed={sun.on}
-          aria-label={t("ui.plotsMap.sunShade")}
-          title={t("ui.plotsMap.sunShade")}
-          {...tour("plots.sun")}
-          // Under the enlarge button, which holds the corner on every frame.
-          className={`absolute right-2 top-[60px] z-[400] flex h-11 w-11 items-center justify-center rounded-md border border-ink/30 shadow ${
-            sun.on ? "bg-ink text-paper" : "bg-panel/95 text-ink"
-          }`}
-        >
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true"><path d={ICON.sunShade} /></svg>
-        </button>
-      )}
-
       <button
         onClick={toggleLabels}
         aria-pressed={labels}
@@ -217,7 +203,7 @@ export default function PlotsMap({ plots, activeId, onPick, sun, focus = 0, hidd
         title={t("ui.plotsMap.plotNames")}
         {...tour("plots.labels")}
         // Under the Sun button when there is one, else under the enlarge button.
-        className={`absolute right-2 ${sun ? "top-[112px]" : "top-[60px]"} z-[400] flex h-11 w-11 items-center justify-center rounded-md border border-ink/30 shadow ${
+        className={`absolute right-2 top-[60px] z-[400] flex h-11 w-11 items-center justify-center rounded-md border border-ink/30 shadow ${
           labels ? "bg-ink text-paper" : "bg-panel/95 text-ink"
         }`}
       >

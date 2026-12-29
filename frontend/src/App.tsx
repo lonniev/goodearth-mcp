@@ -57,6 +57,7 @@ const Prices = lazy(() => import("./views/Prices"));
 const About = lazy(() => import("./views/About"));
 const TodoView = lazy(() => import("./views/Todo"));
 const Plots = lazy(() => import("./views/Plots"));
+const Terrain = lazy(() => import("./views/Terrain"));
 const Account = lazy(() => import("./views/Account"));
 
 /// What shows while a page's chunk arrives: the same agrarian quotes as a slow forecast.
@@ -321,6 +322,7 @@ export default function App() {
         {view === "how-plots" && <HowTo page="plots" onView={setView} />}
         {view === "how-ledger" && <HowTo page="ledger" onView={setView} />}
         {view === "how-almanac" && <HowTo page="almanac" onView={setView} />}
+        {view === "how-terrain" && <HowTo page="terrain" onView={setView} />}
         {view === "how-crops" && <HowTo page="crops" onView={setView} />}
         {view === "how-pests" && <HowTo page="pests" onView={setView} />}
         {view === "how-wildlife" && <HowTo page="wildlife" onView={setView} />}
@@ -383,8 +385,12 @@ export default function App() {
         {view === "pests" && <Pests region={region} onCost={onCost} />}
         {view === "reports" && <FieldReports region={region} onCost={onCost} />}
         {view === "plots" && (
-          <Plots active={region} onPick={pickRegion} synced={blocksSynced} onCost={onCost}
+          <Plots active={region} onPick={pickRegion} synced={blocksSynced}
             onSaved={(r) => { pickRegion(r); setView("ledger"); }} />
+        )}
+        {view === "terrain" && (
+          <Terrain region={region} onCost={onCost}
+            onView={(v) => setView(v)} />
         )}
         {view === "todo" && <TodoView region={region} onCost={onCost} onView={setView} />}
         {view === "references" && <References />}
@@ -404,6 +410,7 @@ export default function App() {
         {view === "how-plots" && <HowTo page="plots" onView={setView} />}
         {view === "how-ledger" && <HowTo page="ledger" onView={setView} />}
         {view === "how-almanac" && <HowTo page="almanac" onView={setView} />}
+        {view === "how-terrain" && <HowTo page="terrain" onView={setView} />}
         {view === "how-crops" && <HowTo page="crops" onView={setView} />}
         {view === "how-pests" && <HowTo page="pests" onView={setView} />}
         {view === "how-wildlife" && <HowTo page="wildlife" onView={setView} />}

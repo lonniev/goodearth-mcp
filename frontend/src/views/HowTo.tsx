@@ -24,13 +24,14 @@ import { crops } from "./howto/crops";
 import { ledger } from "./howto/ledger";
 import { pests } from "./howto/pests";
 import { plots } from "./howto/plots";
+import { terrain } from "./howto/terrain";
 import { reports } from "./howto/reports";
 import { todo } from "./howto/todo";
 import { wildlife } from "./howto/wildlife";
 
 /// Each guide is drawn in the language on screen, so each is a function of the words.
 const GUIDES: Record<GuidedView, (t: Translate) => Guide> = {
-  plots, ledger, almanac, crops, pests, wildlife, todo, reports,
+  plots, ledger, almanac, terrain, crops, pests, wildlife, todo, reports,
 };
 
 export default function HowTo({ page, onView }: {
@@ -50,9 +51,9 @@ export default function HowTo({ page, onView }: {
           </h1>
           <p className="eyebrow">{meta.eyebrow}</p>
         </div>
-        <div className="flex gap-1.5">
-          <IconButton path={ICON.frame} label={t("views.howTo.open", { page: meta.title })} tone="quiet"
-            title={t("views.howTo.goTo", { page: meta.title })} onClick={() => onView(page)} />
+        <div className="flex shrink-0 flex-nowrap gap-1.5">
+          <IconButton path={ICON.frame} label={t("views.howTo.openShort")} tone="quiet"
+            title={t("views.howTo.open", { page: meta.title })} onClick={() => onView(page)} />
           {/* The same page, with its tour running: the guide in motion. */}
           <TourButton page={page} onView={onView} />
           <IconButton path={ICON.ask} label={t("views.howTo.guides")} tone="quiet"

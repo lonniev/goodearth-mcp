@@ -90,9 +90,18 @@ export const TOURS: Record<Tour["page"], Tour> = {
     { target: "plots.rename", guide: ["Change", "The pencil"] },
     { target: "plots.share", guide: ["Change", "Share"] },
     { target: "plots.forget", guide: ["Remove", "The bin"] },
-    { target: "plots.sun", guide: ["Read and switch", "The Sun button"], side: "left" },
     { target: "plots.labels", guide: ["Read and switch", "The map"], side: "left" },
-    { target: "plots.sunview", guide: ["Read and switch", "The Sun button"] },
+    GUIDE,
+  ])},
+
+  terrain: { page: "terrain", steps: worded("terrain", [
+    { target: "terrain.tabs", guide: ["Read", "The tabs"] },
+    { target: "terrain.soil", guide: ["Read", "Soil"], before: "show-soil" },
+    { target: "terrain.sun", guide: ["Read", "Sun"], before: "show-sun" },
+    { target: "terrain.sunview", guide: ["Read", "Sun"], before: "show-sun" },
+    { target: "terrain.water", guide: ["Read", "Water"], before: "show-water" },
+    { target: "terrain.run", guide: ["Read", "View terrain"], before: "show-water" },
+    { target: "terrain.parcel", guide: ["Read", "Parcel"], before: "show-parcel" },
     GUIDE,
   ])},
 

@@ -38,7 +38,7 @@ function guideControls(page: string): string[] {
   return [...src.matchAll(/^\s+\[t\("(howto\.[^"]+)"\),/gm)].map((m) => words[m[1]] ?? m[1]);
 }
 
-const GUIDED = ["plots", "ledger", "almanac", "crops", "pests", "wildlife", "todo", "reports"];
+const GUIDED = ["plots", "ledger", "almanac", "terrain", "crops", "pests", "wildlife", "todo", "reports"];
 
 describe("every page has its tour", () => {
   it("one per page named in TOUR_PAGES, and the page says so", () => {
@@ -101,7 +101,7 @@ describe("every step points at something drawn", () => {
     const registered: Record<string, string> = {
       plots: "views/Plots.tsx", reports: "views/FieldReports.tsx", todo: "views/Todo.tsx",
       wildlife: "views/Wildlife.tsx", crops: "views/Crops.tsx", pests: "views/Pests.tsx",
-      ledger: "views/HeatLedger.tsx",
+      ledger: "views/HeatLedger.tsx", terrain: "views/Terrain.tsx",
     };
     for (const t of Object.values(TOURS)) for (const s of t.steps) {
       if (!s.before) continue;

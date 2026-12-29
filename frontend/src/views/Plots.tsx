@@ -27,11 +27,7 @@ import PlotFolders from "../components/PlotFolders";
 import { saveBlock } from "../lib/saveBlock";
 import { baseBounds } from "../lib/baseTemp";
 import PlotEditor from "../components/PlotEditor";
-import PlotsMap, { type SunControl } from "../components/PlotsMap";
-import SunPanel from "../components/SunPanel";
-import SunSpotCard from "../components/SunSpotCard";
-import SunSummary from "../components/SunSummary";
-import { useSunLayer } from "../lib/useSunLayer";
+import PlotsMap from "../components/PlotsMap";
 import {
   bundleFileName, countLine, LARGE_BUNDLE_BYTES, readBundle, type FarmBundle,
 } from "../lib/farmBundle";
@@ -62,12 +58,11 @@ function describe(r: SavedRegion, u: ReturnType<typeof useUnits>, t: Translate):
 }
 
 export default function Plots({
-  active, onPick, onSaved, onCost, synced = true,
+  active, onPick, onSaved, synced = true,
 }: {
   active: SavedRegion;
   onPick: (r: SavedRegion) => void;
   onSaved: (r: SavedRegion) => void;
-  onCost?: (sats: number) => void;
   /// False until the server's blocks have arrived. The list shown before then
   /// is this device's cache, which is right often enough to show immediately
   /// and honest enough to caption.
@@ -83,11 +78,6 @@ export default function Plots({
   /// plot is a once-a-season act, and open all the time they took half the
   /// page from the plots already saved. Open at once for a grower with none.
   const [adding, setAdding] = useState(() => listRegions().every((r) => r.id === EXAMPLE_ID));
-  const sun = useSunLayer(active);
-  const sunControl: SunControl = {
-    on: sun.on, onToggle: sun.toggle, grid: sun.grid, state: sun.state, onSelect: sun.select,
-    array: sun.array, onResize: sun.setArray,
-  };
   /// Each tap on the active chip is one request to frame its plot on the map.
   const [focus, setFocus] = useState(0);
   /// Plots hidden from the map on this device, and the plot the map is
@@ -468,39 +458,16 @@ export default function Plots({
       {/* Finding ground, not drawing it: tap a plot to work it. The drawing
           map stays its own, further down, so a tap here never adds a corner. */}
       <div className="mt-2.5">
-        {/* A hidden worked plot takes its Sun layer with it. */}
         <PlotsMap plots={regions} activeId={active.id} onPick={onPick}
-          sun={hiddenNow.includes(active.id) ? undefined : sunControl} focus={focus}
-          hidden={hiddenNow} onFramed={setFramedId} />
+          focus={focus} hidden={hiddenNow} onFramed={setFramedId} />
       </div>
       {/* The plot being worked, in its numbers — what the cards used to
           say three times over, said once, under the map. */}
       <p className="data mt-1 text-[0.65625rem] text-ink-soft">
         {describe(active, u, t)}
         {" — "}
-        {sun.on && sun.grid ? t("views.plots.hint.sun") : t("views.plots.hint.tap")}
+        {t("views.plots.hint.tap")}
       </p>
-      {/* The Sun's controls under the map, not over it: the strip across
-          the map's width hid a third of the ground it coloured. */}
-      {sun.on && (
-        <SunPanel
-          view={sun.state.view} month={sun.state.month} fullLeaf={sun.state.fullLeaf}
-          leafOff={sun.result?.light.leaf_off_months ?? []}
-          tilt={sun.result?.solar?.panel.tilt_deg ?? null}
-          azimuth={sun.result?.solar?.panel.azimuth_deg ?? null}
-          loading={sun.loading} error={sun.error}
-          onView={sun.setView} onMonth={sun.setMonth} onLeaf={sun.setLeaf}
-        />
-      )}
-      {sun.on && sun.grid && (
-        <SunSpotCard grid={sun.grid} result={sun.result} cell={sun.state.selected}
-          month={sun.state.month} fullLeaf={sun.state.fullLeaf} onCost={onCost}
-          array={sun.array} onArray={sun.setArray} />
-      )}
-      {sun.on && sun.grid && sun.result && sun.summary && (
-        <SunSummary name={active.name} summary={sun.summary} result={sun.result}
-          month={sun.state.month} onMonth={sun.setMonth} onShowBest={sun.showBest} />
-      )}
 
       {adding && (<>
       <div className="mt-6 flex items-center justify-between gap-2">
