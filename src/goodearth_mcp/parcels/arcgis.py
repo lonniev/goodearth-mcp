@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from tollbooth.groups import page_bounds
+
 from goodearth_mcp.parcels.geometry import as_polygon
 from goodearth_mcp.parcels.httputil import get_json
-from goodearth_mcp.parcels.validate import page_bounds
 
 
 def sql_quote(value: str) -> str:

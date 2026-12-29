@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from tollbooth.groups import page_bounds
+
 from goodearth_mcp.parcels.arcgis import like_fragment, query_layer, query_table, sql_quote
 from goodearth_mcp.parcels.census import geocode_address, geographies_at
 from goodearth_mcp.parcels.clock import now_iso
@@ -18,7 +20,7 @@ from goodearth_mcp.parcels.sources import (
     source_by_id,
     sources_for_state,
 )
-from goodearth_mcp.parcels.validate import clip, page_bounds
+from goodearth_mcp.parcels.validate import clip
 
 STATES = {
     "ALABAMA": "AL", "ALASKA": "AK", "ARIZONA": "AZ", "ARKANSAS": "AR", "CALIFORNIA": "CA",

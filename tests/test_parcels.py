@@ -158,6 +158,19 @@ async def test_lookup_not_found_and_no_source_are_plain_outcomes(parcel_http):
     assert nowhere["status"] in {"need_place", "not_found"}
 
 
+async def test_lookup_page_bounds_are_the_sdk_helper(parcel_http):
+    """tollbooth-dpyc 0.150.0 exports page_bounds from tollbooth.groups.
+
+    The parcel lookup uses that helper rather than a local copy. A limit
+    outside 1..100 is refused the way the groups tools refuse it.
+    """
+    from tollbooth.groups import page_bounds
+
+    assert page_bounds(2, 0) == (2, 0)
+    with pytest.raises(ValueError, match="limit must be between 1 and 100"):
+        await lookup_parcel("WATSON JOSHUA, Middlebury, VT", limit=101, offset=0)
+
+
 async def test_lookup_honors_limit_and_offset(parcel_http):
     first = await lookup_parcel("Middlebury, VT parcels", limit=2, offset=0)
     page = await lookup_parcel("WATSON JOSHUA, Middlebury, VT", limit=2, offset=0)
