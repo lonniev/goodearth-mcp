@@ -1,0 +1,131 @@
+// The 3D cutaway of a plot: drag to turn, pinch, scroll or the buttons to
+// zoom, a vertical-exaggeration choice, and a reset. The drawing is
+// lib/terrain3d.ts; this measures the canvas and handles the pointer.
+
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { Minus, Plus, RotateCcw } from "lucide-react";
+import { useT } from "../i18n";
+import {
+  buildScene, contourStep, defaultCamera, draw, EXAGGERATIONS, LEGEND_STOPS, orbit, zoomBy,
+  type Camera, type TerrainMesh,
+} from "../lib/terrain3d";
+import { showElevation } from "../lib/terrainUi";
+
+const ROUND = "grid h-9 w-9 place-items-center rounded-full border border-rule bg-panel/90 text-ink shadow-sm";
+
+export default function TerrainCutaway({ mesh, unit, marker }: {
+  mesh: TerrainMesh;
+  unit: "F" | "C";
+  /// The chosen low spot, in mesh-cell units, or null.
+  marker: { u: number; v: number } | null;
+}) {
+  const t = useT();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [cam, setCam] = useState<Camera>(() => defaultCamera(mesh));
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+
+  useEffect(() => { setCam(defaultCamera(mesh)); }, [mesh]);
+
+  const lo = mesh.min_m, hi = mesh.max_m;
+  const scene = useMemo(
+    () => buildScene(mesh, cam.exaggeration, contourStep((hi ?? 0) - (lo ?? 0), unit)),
+    [mesh, cam.exaggeration, unit, lo, hi],
+  );
+
+  // Follow the canvas's size on screen; draw at the device's pixel density.
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el || !size.w || !size.h) return;
+    const frame = requestAnimationFrame(() => {
+      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      if (el.width !== Math.round(size.w * dpr)) el.width = Math.round(size.w * dpr);
+      if (el.height !== Math.round(size.h * dpr)) el.height = Math.round(size.h * dpr);
+      const ctx = el.getContext("2d");
+      if (ctx) draw(ctx, scene, cam, size.w, size.h, dpr, marker);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [scene, cam, size, marker]);
+
+  // The wheel zooms the block, not the page (React's wheel handler cannot stop the scroll).
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      setCam((c) => zoomBy(c, Math.exp(-e.deltaY * 0.0015)));
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+
+  const down = (e: PointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const move = (e: PointerEvent<HTMLCanvasElement>) => {
+    const all = pointers.current;
+    const was = all.get(e.pointerId);
+    if (!was) return;
+    if (all.size === 1) {
+      setCam((c) => orbit(c, e.clientX - was.x, e.clientY - was.y));
+    } else if (all.size === 2) {
+      const other = [...all.entries()].find(([id]) => id !== e.pointerId)![1];
+      const before = Math.hypot(was.x - other.x, was.y - other.y);
+      const after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+      if (before > 0) setCam((c) => zoomBy(c, after / before));
+    }
+    all.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const up = (e: PointerEvent<HTMLCanvasElement>) => { pointers.current.delete(e.pointerId); };
+  const key = (e: KeyboardEvent<HTMLCanvasElement>) => {
+    const step: Record<string, () => Camera> = {
+      ArrowLeft: () => orbit(cam, -20, 0), ArrowRight: () => orbit(cam, 20, 0),
+      ArrowUp: () => orbit(cam, 0, 15), ArrowDown: () => orbit(cam, 0, -15),
+      "+": () => zoomBy(cam, 1.2), "=": () => zoomBy(cam, 1.2), "-": () => zoomBy(cam, 1 / 1.2),
+    };
+    const next = step[e.key];
+    if (next) { e.preventDefault(); setCam(next()); }
+  };
+
+  return (
+    <div className="relative overflow-hidden rounded-md border border-rule bg-[radial-gradient(ellipse_at_top,#ffffff,#efe7dc)]">
+      <canvas ref={canvas} role="img" tabIndex={0} aria-label={t("views.terrain.cutaway")}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
+        className="block aspect-[4/3] max-h-[68vh] w-full cursor-grab touch-none select-none outline-none active:cursor-grabbing sm:aspect-[16/10]"
+        data-terrain-cutaway="" />
+      <div role="group" aria-label={t("views.terrain.exaggeration")} title={t("views.terrain.exaggeration")}
+        className="absolute right-2 top-2 flex items-center gap-0.5 rounded-full border border-rule bg-panel/90 p-0.5 shadow-sm">
+        <span aria-hidden className="px-1.5 font-mono text-[0.6875rem] text-ink-soft">↕</span>
+        {EXAGGERATIONS.map((x) => (
+          <button key={x} aria-pressed={cam.exaggeration === x} onClick={() => setCam((c) => ({ ...c, exaggeration: x }))}
+            className={`min-h-8 min-w-8 rounded-full px-1.5 font-mono text-[0.71875rem] ${cam.exaggeration === x ? "bg-ink text-paper" : "text-ink-soft"}`}>
+            {x}×
+          </button>
+        ))}
+      </div>
+      <div className="absolute bottom-2 right-2 flex gap-1.5">
+        <button aria-label={t("views.terrain.zoomIn")} title={t("views.terrain.zoomIn")} onClick={() => setCam((c) => zoomBy(c, 1.25))} className={ROUND}><Plus size={16} /></button>
+        <button aria-label={t("views.terrain.zoomOut")} title={t("views.terrain.zoomOut")} onClick={() => setCam((c) => zoomBy(c, 0.8))} className={ROUND}><Minus size={16} /></button>
+        <button aria-label={t("views.terrain.resetView")} title={t("views.terrain.resetView")} onClick={() => setCam(defaultCamera(mesh))} className={ROUND}><RotateCcw size={15} /></button>
+      </div>
+      {lo != null && hi != null && (
+        <div className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full border border-rule bg-panel/90 px-2.5 py-1 font-mono text-[0.6875rem] text-ink shadow-sm">
+          <span>{showElevation(lo, unit)}</span>
+          <span aria-hidden className="h-2 w-16 rounded-full" style={{ background: `linear-gradient(90deg, ${LEGEND_STOPS.join(", ")})` }} />
+          <span>{showElevation(hi, unit)}</span>
+        </div>
+      )}
+    </div>
+  );
+}

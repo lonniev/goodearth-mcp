@@ -52,3 +52,21 @@ export function pageLabel(page: number, pageSize: number, total: number): string
   const end = Math.min(total, (page + 1) * pageSize);
   return `${start}–${end} of ${total}`;
 }
+
+/// The two ways to show the elevation: the 2D pictures and the 3D cutaway.
+export const FIGURES = ["2d", "3d"] as const;
+export type Figure = (typeof FIGURES)[number];
+
+/// What the figure area shows. Unchosen, it opens on the cutaway when the view
+/// carries one. A view kept before the cutaway existed shows its 2D pictures,
+/// and asking for 3D offers to read it again rather than reading on its own.
+export function figureShown(choice: Figure | null, hasMesh: boolean): "2d" | "3d" | "load3d" {
+  const want = choice ?? (hasMesh ? "3d" : "2d");
+  if (want === "2d") return "2d";
+  return hasMesh ? "3d" : "load3d";
+}
+
+/// Choosing the marked low spot again clears the mark.
+export function toggleSpot(chosen: number | null, index: number): number | null {
+  return chosen === index ? null : index;
+}

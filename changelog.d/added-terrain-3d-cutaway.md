@@ -1,0 +1,3 @@
+- Terrain → Water → Elevation opens on a 3D cutaway of the plot: the lidar surface lit from the north-west with contour lines, standing as a block whose cut sides show topsoil, subsoil and rock. Drag to turn it, pinch, scroll or the buttons to zoom, 1×–6× vertical exaggeration, a reset, a north needle and the elevation range. A 2D | 3D cutaway switch keeps the hillshade and contour pictures one tap away.
+- Tapping a low spot marks it with a pin on the 3D cutaway and on both 2D pictures; tapping it again clears the mark.
+- `terrain_view` answers carry `mesh`: the heights at most 96 cells a side, null outside the plot, about 45–60 KB. A view kept before this still opens in 2D, and asks before reading again for 3D.

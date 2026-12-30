@@ -13,6 +13,7 @@
  *   - the domain tools and their result types.
  */
 
+import type { TerrainMesh } from "./terrain3d.ts";
 import type { StationReading } from "./stationNow.ts";
 import type { SunPath, WireGrid } from "./sunGrid.ts";
 import type { CompanionsResult, Kind } from "./companions.ts";
@@ -608,6 +609,9 @@ export interface TerrainViewResult {
   slope_deg: TerrainEnvelope;
   cell_m: number;
   native_resolution_m: number;
+  /// The full grid the pictures and the low spots' row/col are on.
+  rows?: number;
+  cols?: number;
   layers: { terrain: { source: string; resolution_m: number; grade: string } };
   feeds: { name: string; role: string; resolution_m: number; attribution: string; license: string }[];
   grade: string;
@@ -616,7 +620,8 @@ export interface TerrainViewResult {
   hillshade_png: string;
   contour_png: string;
   low_spots: {
-    items: { cells: number; capacity_m3: number; max_depth_m: number; kind: string }[];
+    /// `row`/`col`: the low spot's centre on the full grid, in cells.
+    items: { cells: number; capacity_m3: number; max_depth_m: number; kind: string; row?: number; col?: number }[];
     total: number;
     page: number;
     page_size: number;
@@ -624,6 +629,8 @@ export interface TerrainViewResult {
     label: string;
   };
   as_of: string;
+  /// A coarse copy of the heights for the 3D cutaway. Views kept before it existed have none.
+  mesh?: TerrainMesh;
   block_id?: string;
   block_name?: string;
 }

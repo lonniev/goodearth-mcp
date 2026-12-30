@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { QuoteScroller, useTimezone, useTour } from "@tollbooth-dpyc/web/react";
 import { formatDate } from "@tollbooth-dpyc/web";
+import { MapPin } from "lucide-react";
 import PlotsMap, { type SunControl } from "../components/PlotsMap";
 import Provenance from "../components/Provenance";
 import SoilCard from "../components/SoilCard";
@@ -15,6 +16,7 @@ import SoilTestForm from "../components/SoilTestForm";
 import SunPanel from "../components/SunPanel";
 import SunSpotCard from "../components/SunSpotCard";
 import SunSummary from "../components/SunSummary";
+import TerrainCutaway from "../components/TerrainCutaway";
 import { useShare } from "../components/Share";
 import { PageTitle } from "../components/ui";
 import { useUnits } from "../components/Units";
@@ -30,14 +32,15 @@ import { quoteStyles, TERRAIN_QUOTES } from "../lib/quotes";
 import type { SavedRegion } from "../lib/regions";
 import { saveBlock } from "../lib/saveBlock";
 import {
-  gradeWord, pageLabel, parcelQuery, plainFault, showElevation,
-  TERRAIN_TABS, WATER_VIEWS, type TerrainTab, type WaterView,
+  FIGURES, figureShown, gradeWord, pageLabel, parcelQuery, plainFault, showElevation, toggleSpot,
+  TERRAIN_TABS, WATER_VIEWS, type Figure, type TerrainTab, type WaterView,
 } from "../lib/terrainUi";
 import {
   fromRead, geometryFingerprint, hasTablePage, loadTerrain, LOW_SPOTS_PER_PAGE, LOW_SPOTS_PER_READ,
   readPageFor, saveTerrain, tablePage, tablePages, withMoreSpots, type SavedTerrain,
 } from "../lib/terrainStore";
 import { clockTime } from "../lib/clock";
+import { meshPoint, spotFraction, usableMesh } from "../lib/terrain3d";
 import { tour } from "../lib/tour/targets";
 import { useSunLayer } from "../lib/useSunLayer";
 import { waterLine } from "../lib/waterLine";
@@ -270,12 +273,15 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
   const [fault, setFault] = useState<{ kind: string; text: string } | null>(null);
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
+  const [figure, setFigure] = useState<Figure | null>(null);
+  /// The marked low spot: its index across every kept page, or null.
+  const [chosen, setChosen] = useState<number | null>(null);
 
   // Another plot, or this plot with its boundary redrawn: show what was read
   // for THAT ground, or nothing.
   useEffect(() => {
     setSaved(loadTerrain(region.id, fingerprint));
-    setFault(null); setPage(0);
+    setFault(null); setPage(0); setChosen(null);
   }, [region.id, fingerprint]);
 
   /// Count a read that answered toward the session's spend on Account. A view
@@ -296,7 +302,7 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
       const next = fromRead(fingerprint, r, 0);
       saveTerrain(region.id, next);
       reportCost();
-      setSaved(next); setPage(0);
+      setSaved(next); setPage(0); setChosen(null);
     } catch (e) {
       setFault(plainFault(e));
     } finally {
@@ -346,6 +352,10 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
   const max = data.elevation_max_m.value;
   const spots = tablePage(saved, page);
   const pages = tablePages(data.low_spots.total);
+  const mesh = usableMesh(data.mesh) ? data.mesh : null;
+  const shown = figureShown(figure, !!mesh);
+  const mark = chosen == null ? null : saved.spots[chosen] ?? null;
+  const flat = mark ? spotFraction(mark, data.rows, data.cols) : null;
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -360,12 +370,33 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
       </div>
       {busy && <TerrainWait />}
       {fault && <Fault {...fault} onRetry={() => void run()} />}
-      <div className="grid gap-2 sm:grid-cols-2">
-        <img alt={t("views.terrain.hillshade")} src={`data:image/png;base64,${data.hillshade_png}`}
-          className="w-full rounded-md border border-rule bg-panel" />
-        <img alt={t("views.terrain.contours")} src={`data:image/png;base64,${data.contour_png}`}
-          className="w-full rounded-md border border-rule bg-panel" />
+      <div role="tablist" aria-label={t("views.terrain.figures")} className="flex items-center gap-1.5">
+        {FIGURES.map((f) => (
+          <button key={f} role="tab" aria-selected={shown === f || (f === "3d" && shown === "load3d")}
+            onClick={() => setFigure(f)}
+            className={shown === f || (f === "3d" && shown === "load3d") ? PILL_ON : PILL_OFF}>
+            {t(f === "2d" ? "views.terrain.view2d" : "views.terrain.view3d")}
+          </button>
+        ))}
       </div>
+      {shown === "3d" && mesh && (
+        <TerrainCutaway mesh={mesh} unit={unit} marker={mark ? meshPoint(mesh, mark) : null} />
+      )}
+      {shown === "load3d" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rule bg-panel px-4 py-3">
+          <p className="text-[0.78125rem] text-ink-soft">{t("views.terrain.needs3d")}</p>
+          <button disabled={busy} onClick={() => void run()}
+            className="min-h-11 rounded-full border-[1.5px] border-ink bg-ink px-4 text-[0.8125rem] font-semibold text-paper disabled:opacity-50">
+            {busy ? t("views.terrain.reading") : t("views.terrain.load3d")}
+          </button>
+        </div>
+      )}
+      {shown !== "3d" && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Pinned alt={t("views.terrain.hillshade")} png={data.hillshade_png} at={flat} />
+          <Pinned alt={t("views.terrain.contours")} png={data.contour_png} at={flat} />
+        </div>
+      )}
       <div className="grid grid-cols-2 rounded-md border border-rule bg-panel sm:grid-cols-4">
         <Fact label={t("views.terrain.elevation")} value={min != null && max != null ? `${showElevation(min, unit)}–${showElevation(max, unit)}` : "—"} />
         <Fact label={t("views.terrain.relief")} value={data.relief_m.value == null ? "—" : showElevation(data.relief_m.value, unit)} />
@@ -386,16 +417,29 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
               </tr>
             </thead>
             <tbody>
-              {spots.map((spot, i) => (
-                <tr key={i} className="border-t border-band">
-                  <td className="py-1">{page * LOW_SPOTS_PER_PAGE + i + 1}</td>
+              {spots.map((spot, i) => {
+                const index = page * LOW_SPOTS_PER_PAGE + i;
+                const on = chosen === index;
+                const choose = () => setChosen((c) => toggleSpot(c, index));
+                return (
+                <tr key={i} aria-selected={on} tabIndex={0} onClick={choose}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } }}
+                  className={`cursor-pointer border-t border-band ${on ? "bg-band font-semibold" : ""}`}>
+                  <td className="py-1">
+                    <span className="inline-flex items-center gap-1">
+                      {index + 1}
+                      {on && <MapPin size={13} className="text-clay" aria-hidden />}
+                    </span>
+                  </td>
                   <td className="py-1 text-right font-mono">{showElevation(spot.max_depth_m, unit)}</td>
                   <td className="py-1 text-right font-mono">{Math.round(spot.capacity_m3)}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}
+        {spots.length > 0 && <p className="mt-1 text-[0.6875rem] text-ink-soft">{t("views.terrain.chooseSpot")}</p>}
         <p className="mt-1 text-[0.6875rem] text-ink-soft">{t("views.terrain.capacityNote")}</p>
         {pages > 1 && (
           <div className="mt-2 flex justify-end gap-2">
@@ -407,6 +451,22 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
       </details>
       {data.note && <p className="text-[0.75rem] text-ink-soft">{data.note}</p>}
       <p className="text-[0.75rem] text-ink-soft">{data.caveat || t("views.terrain.caveat")}</p>
+    </div>
+  );
+}
+
+/** A 2D terrain picture, with a pin on the marked low spot. */
+function Pinned({ alt, png, at }: { alt: string; png: string; at: { x: number; y: number } | null }) {
+  return (
+    <div className="relative">
+      <img alt={alt} src={`data:image/png;base64,${png}`} className="block w-full rounded-md border border-rule bg-panel" />
+      {at && (
+        <span aria-hidden data-low-spot-pin=""
+          className="pointer-events-none absolute -translate-x-1/2 -translate-y-full text-clay drop-shadow"
+          style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}>
+          <MapPin size={24} fill="currentColor" stroke="white" strokeWidth={1.5} />
+        </span>
+      )}
     </div>
   );
 }

@@ -23,6 +23,8 @@ from goodearth_mcp.region import M_PER_DEG_LAT, Region, m_per_deg_lon
 CELL_CAP = 1_000_000
 TIME_LIMIT_S = 25.0
 IMAGE_MAX = 512
+# The 3D cutaway's grid: at most this many cells on a side, a few tens of KB.
+MESH_MAX = 96
 CAVEAT = "Screening model, not an engineered drainage design. Survey before digging."
 
 
@@ -186,6 +188,37 @@ def _png(gray: np.ndarray) -> str:
     return base64.b64encode(bytes(imagecodecs.png_encode(img))).decode()
 
 
+def _mesh(dem: np.ndarray, cell_m: float) -> dict[str, Any]:
+    """A coarse copy of the heights for the 3D cutaway.
+
+    One stride for both axes keeps the cells square, so the block keeps the
+    plot's shape. Each mesh cell is the mean of the finite heights it covers;
+    a cell with none is outside the plot and is `None`. Mesh cell `(r, c)`
+    covers grid rows `r*step` to `(r+1)*step` (columns likewise).
+    """
+    rows, cols = dem.shape
+    step = max(1, math.ceil(rows / MESH_MAX), math.ceil(cols / MESH_MAX))
+    out_r, out_c = math.ceil(rows / step), math.ceil(cols / step)
+    padded = np.full((out_r * step, out_c * step), np.nan, dtype=np.float64)
+    padded[:rows, :cols] = dem
+    blocks = padded.reshape(out_r, step, out_c, step)
+    finite = np.isfinite(blocks)
+    counts = finite.sum(axis=(1, 3))
+    sums = np.where(finite, blocks, 0.0).sum(axis=(1, 3))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        means = np.where(counts > 0, sums / np.maximum(counts, 1), np.nan)
+    valid = means[np.isfinite(means)]
+    return {
+        "rows": out_r,
+        "cols": out_c,
+        "step": step,
+        "cell_m": round(cell_m * step, 3),
+        "min_m": round(float(valid.min()), 2) if valid.size else None,
+        "max_m": round(float(valid.max()), 2) if valid.size else None,
+        "heights": [None if not math.isfinite(v) else round(float(v), 2) for v in means.ravel()],
+    }
+
+
 def _envelope_stat(values: np.ndarray, source: str, as_of: str, *, derived: bool) -> dict[str, Any]:
     finite = values[np.isfinite(values)]
     if finite.size == 0:
@@ -285,6 +318,7 @@ def build_view(
         "caveat": CAVEAT,
         "hillshade_png": _png(_hillshade(heights, cell)),
         "contour_png": _png(_contours(heights)),
+        "mesh": _mesh(heights, cell),
         "low_spots": {
             "items": page_rows,
             "total": len(spots),
