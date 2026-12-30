@@ -46,7 +46,7 @@ export const ZOOM_MIN = 0.6;
 export const ZOOM_MAX = 5;
 export const EXAGGERATIONS = [1, 2, 4, 6] as const;
 
-type Vec3 = [number, number, number];
+export type Vec3 = [number, number, number];
 
 /// Whether a view's mesh can be drawn. Views kept before the 3D cutaway have none.
 export function usableMesh(mesh: unknown): mesh is TerrainMesh {
@@ -167,7 +167,7 @@ function css(c: RGB, light: number): string {
 }
 
 // Light from the north-west, 45° up — the 2D hillshade's sun.
-const LIGHT: Vec3 = (() => {
+export const LIGHT: Vec3 = (() => {
   const az = (315 * Math.PI) / 180, alt = Math.PI / 4;
   return [Math.sin(az) * Math.cos(alt), Math.cos(az) * Math.cos(alt), Math.sin(alt)];
 })();
@@ -182,6 +182,8 @@ export interface Poly {
   normal?: Vec3;
   /// Contour segments across a surface quad, and whether each is an index line.
   lines?: { a: Vec3; b: Vec3; index: boolean }[];
+  /// The mesh cell (row * cols + col) a surface piece lies on.
+  cell?: number;
 }
 
 export interface Scene {
@@ -336,11 +338,11 @@ export function buildScene(mesh: TerrainMesh, exaggeration: number, contourM: nu
         const { q, fill } = quad(r, c);
         const lines = contours(q, exaggeration, lo, contourM);
         if (state === 1) {
-          polys.push({ kind: "surface", pts: q, fill, lines });
+          polys.push({ kind: "surface", pts: q, fill, lines, cell: r * cols + c });
           continue;
         }
         const pts = clipped.pieces.get(r * cols + c)!.map(point);
-        polys.push({ kind: "surface", pts, fill, lines: lines.flatMap((l) => clipSegment(l, pts)) });
+        polys.push({ kind: "surface", pts, fill, lines: lines.flatMap((l) => clipSegment(l, pts)), cell: r * cols + c });
       }
     }
     // Outward is to the left of a ring running clockwise on the map, north up.
@@ -356,7 +358,7 @@ export function buildScene(mesh: TerrainMesh, exaggeration: number, contourM: nu
         if (typeof h(r, c) !== "number") continue;
         const { q, fill } = quad(r, c);
         const [nw, ne, se, sw] = q;
-        polys.push({ kind: "surface", pts: q, fill, lines: contours(q, exaggeration, lo, contourM) });
+        polys.push({ kind: "surface", pts: q, fill, lines: contours(q, exaggeration, lo, contourM), cell: r * cols + c });
 
         // A wall on each edge that borders the outside.
         const edges: [Vec3, Vec3, Vec3, number, number][] = [
@@ -449,6 +451,8 @@ export interface View {
   north: [number, number];
   /// Whether a wall with this outward normal faces the viewer.
   faces: (normal: Vec3) => boolean;
+  /// Unit vector from the block toward the viewer, in scene axes.
+  eye: Vec3;
 }
 
 export function makeView(scene: Scene, cam: Camera, width: number, height: number): View {
@@ -476,11 +480,14 @@ export function makeView(scene: Scene, cam: Camera, width: number, height: numbe
     project,
     north: [n[0] / nl, -n[1] / nl],
     faces: (normal) => normal[0] * sa + normal[1] * ca < -1e-9,
+    eye: [-sa * ce, -ca * ce, se],
   };
 }
 
 export interface Drawable {
   kind: Poly["kind"];
+  /// The scene polygon it was projected from.
+  src: Poly;
   pts: [number, number][];
   fill: string;
   depth: number;
@@ -500,6 +507,7 @@ export function arrange(scene: Scene, view: View): Drawable[] {
       : proj.reduce((s, q) => s + q[2], 0) / proj.length;
     out.push({
       kind: p.kind,
+      src: p,
       pts: proj.map((q) => [q[0], q[1]]),
       fill: p.fill,
       depth,
@@ -516,7 +524,7 @@ export function arrange(scene: Scene, view: View): Drawable[] {
 /// The parts of CanvasRenderingContext2D the drawing uses.
 export type Ctx = Pick<CanvasRenderingContext2D,
   "beginPath" | "moveTo" | "lineTo" | "closePath" | "fill" | "stroke" | "arc" | "clearRect"
-  | "save" | "restore" | "setTransform" | "fillText" | "ellipse"> & {
+  | "save" | "restore" | "setTransform" | "fillText" | "ellipse" | "drawImage"> & {
   fillStyle: string | CanvasGradient | CanvasPattern;
   strokeStyle: string | CanvasGradient | CanvasPattern;
   lineWidth: number;
@@ -527,14 +535,105 @@ export type Ctx = Pick<CanvasRenderingContext2D,
   textBaseline: CanvasTextBaseline;
 };
 
-/// Paint the block, the marked low spot and the north arrow. Sizes in CSS pixels.
-export function draw(ctx: Ctx, scene: Scene, cam: Camera, width: number, height: number, dpr: number, marker: { u: number; v: number } | null): void {
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, width, height);
+/// The block projected for one camera and canvas, sorted and ready to paint.
+/// It holds until the camera, the canvas or the scene changes, so an animated
+/// layer repaints from it without projecting the block again.
+export interface Frame {
+  scene: Scene;
+  view: View;
+  list: Drawable[];
+  width: number;
+  height: number;
+  dpr: number;
+  /// The block's extent on the canvas, CSS pixels.
+  box: { left: number; top: number; right: number; bottom: number };
+}
+
+export function prepare(scene: Scene, cam: Camera, width: number, height: number, dpr: number): Frame {
   const view = makeView(scene, cam, width, height);
+  const list = arrange(scene, view);
+  const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  for (const d of list) {
+    for (const [x, y] of d.pts) {
+      if (x < box.left) box.left = x;
+      if (x > box.right) box.right = x;
+      if (y < box.top) box.top = y;
+      if (y > box.bottom) box.bottom = y;
+    }
+  }
+  return { scene, view, list, width, height, dpr, box };
+}
+
+/// Something painted with the block — Storm's water. `surface` paints on a
+/// piece of ground right after it, so nearer ground still hides what it adds;
+/// `over` paints on top of the whole block.
+export interface SceneLayer {
+  /// With `queued`, what it adds may be held and painted together by `flush`.
+  surface?: (ctx: Ctx, poly: Poly, view: View, queued?: boolean) => void;
+  flush?: (ctx: Ctx) => void;
+  over?: (ctx: Ctx, frame: Frame) => void;
+  /// The cells `surface` paints on; with it, a kept picture of the block can be reused.
+  wet?: (cell: number) => boolean;
+}
+
+const HIDDEN = new WeakMap<Frame, Uint8Array>();
+
+/// Mesh cells some nearer part of the block may cover on screen, 1 if so.
+/// Nearest first, each piece is tested against the highest point on screen
+/// the pieces nearer than it reach, column by column, two pixels wide.
+export function hiddenCells(frame: Frame): Uint8Array {
+  const known = HIDDEN.get(frame);
+  if (known) return known;
+  const { mesh } = frame.scene;
+  const hidden = new Uint8Array(mesh.rows * mesh.cols);
+  const BIN = 2;
+  const bins = Math.ceil(frame.width / BIN) + 2;
+  const top = new Float64Array(bins).fill(Infinity);
+  const lo = new Float64Array(bins), hi = new Float64Array(bins);
+  for (let k = frame.list.length - 1; k >= 0; k--) {
+    const d = frame.list[k];
+    const pts = d.pts;
+    let x0 = Infinity, x1 = -Infinity;
+    for (const [x] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+    // Only the columns whose centre the piece spans, so side-by-side pieces never share one.
+    const b0 = Math.max(0, Math.ceil(x0 / BIN - 0.5)), b1 = Math.min(bins - 1, Math.floor(x1 / BIN - 0.5));
+    if (b1 < b0) continue;
+    // The piece's top and bottom in each column it spans.
+    lo.fill(Infinity, b0, b1 + 1);
+    hi.fill(-Infinity, b0, b1 + 1);
+    for (let e = 0; e < pts.length; e++) {
+      const a = pts[e], b = pts[(e + 1) % pts.length];
+      if (a[0] === b[0]) continue;
+      const ea = Math.max(b0, Math.ceil(Math.min(a[0], b[0]) / BIN - 0.5)), eb = Math.min(b1, Math.floor(Math.max(a[0], b[0]) / BIN - 0.5));
+      for (let bin = ea; bin <= eb; bin++) {
+        const y = a[1] + ((b[1] - a[1]) * ((bin + 0.5) * BIN - a[0])) / (b[0] - a[0]);
+        if (y < lo[bin]) lo[bin] = y;
+        if (y > hi[bin]) hi[bin] = y;
+      }
+    }
+    for (let bin = b0; bin <= b1; bin++) {
+      if (!(hi[bin] >= lo[bin])) continue;
+      if (d.src.cell != null && top[bin] < hi[bin] - 1) hidden[d.src.cell] = 1;
+      if (lo[bin] < top[bin]) top[bin] = lo[bin];
+    }
+  }
+  HIDDEN.set(frame, hidden);
+  return hidden;
+}
+
+/// Paint the block alone, for keeping as a picture (render's `kept`).
+export function paintBlock(ctx: Ctx, frame: Frame): void {
+  ctx.setTransform(frame.dpr, 0, 0, frame.dpr, 0, 0);
+  ctx.clearRect(0, 0, frame.width, frame.height);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  for (const d of arrange(scene, view)) {
+  paintList(ctx, frame);
+}
+
+function paintList(ctx: Ctx, frame: Frame, layer?: SceneLayer): void {
+  const { view } = frame;
+  for (const d of frame.list) {
+
     ctx.beginPath();
     ctx.moveTo(d.pts[0][0], d.pts[0][1]);
     for (let i = 1; i < d.pts.length; i++) ctx.lineTo(d.pts[i][0], d.pts[i][1]);
@@ -555,7 +654,39 @@ export function draw(ctx: Ctx, scene: Scene, cam: Camera, width: number, height:
         ctx.stroke();
       }
     }
+    if (layer?.surface && d.kind === "surface") layer.surface(ctx, d.src, view);
   }
+}
+
+/// Paint the block, the marked low spot and the north arrow. Sizes in CSS pixels.
+export function draw(ctx: Ctx, scene: Scene, cam: Camera, width: number, height: number, dpr: number, marker: { u: number; v: number } | null, layer?: SceneLayer): void {
+  render(ctx, prepare(scene, cam, width, height, dpr), marker, layer);
+}
+
+/// Paint a prepared frame, with `layer` on it. Given `kept` — paintBlock()'s
+/// picture of this frame — the block is copied rather than painted again,
+/// unless the layer paints on a cell nearer ground may hide.
+export function render(ctx: Ctx, frame: Frame, marker: { u: number; v: number } | null, layer?: SceneLayer, kept?: CanvasImageSource | null): void {
+  const { scene, view, width, height, dpr } = frame;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  let copy = !!kept;
+  if (copy && layer?.surface) {
+    const hidden = hiddenCells(frame);
+    if (!layer.wet) copy = false;
+    else for (let i = 0; i < hidden.length && copy; i++) if (hidden[i] && layer.wet(i)) copy = false;
+  }
+  if (copy && kept) {
+    ctx.drawImage(kept, 0, 0, width, height);
+    // Over a picture of the block, the water can be painted together, style by style.
+    if (layer?.surface) for (const d of frame.list) if (d.kind === "surface") layer.surface(ctx, d.src, view, true);
+    layer?.flush?.(ctx);
+  } else {
+    paintList(ctx, frame, layer);
+  }
+  layer?.over?.(ctx, frame);
   if (marker) {
     const p = surfacePoint(scene, marker.u, marker.v);
     if (p) {

@@ -942,7 +942,7 @@ const words: Translation = {
   "lib.tour.terrain.run.title": "Voir le terrain",
   "lib.tour.terrain.run.says": "Relevez avant de creuser.",
   "lib.tour.terrain.storm.title": "Orage",
-  "lib.tour.terrain.storm.says": "Choisissez une pluie. La carte montre quels creux la retiennent et lesquels débordent.",
+  "lib.tour.terrain.storm.says": "Choisissez une pluie. Regardez-la ruisseler sur la parcelle en 3D, remplir les creux et déborder.",
   "lib.tour.terrain.parcel.title": "La parcelle",
   "lib.tour.terrain.parcel.says": "Trouvez la parcelle par adresse, identifiant, ou propriétaire et commune, puis prenez-la comme limite.",
 };

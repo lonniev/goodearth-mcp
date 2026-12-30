@@ -942,7 +942,7 @@ const words: Translation = {
   "lib.tour.terrain.run.title": "भूभाग देखो",
   "lib.tour.terrain.run.says": "खोदने से पहले नापो।",
   "lib.tour.terrain.storm.title": "तूफ़ान",
-  "lib.tour.terrain.storm.says": "एक बारिश चुनें। नक्शा दिखाता है कि कौन से गड्ढे उसे रोकते हैं और कौन उफनते हैं।",
+  "lib.tour.terrain.storm.says": "एक बारिश चुनें। उसे 3D में प्लॉट पर बहते, गड्ढे भरते और उफनते देखें।",
   "lib.tour.terrain.parcel.title": "पार्सल",
   "lib.tour.terrain.parcel.says": "पता, आईडी, या मालिक और कस्बे से पार्सल खोजो, फिर उसे सीमा बनाओ।",
 };
