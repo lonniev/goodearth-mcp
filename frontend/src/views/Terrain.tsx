@@ -380,7 +380,7 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
         ))}
       </div>
       {shown === "3d" && mesh && (
-        <TerrainCutaway mesh={mesh} unit={unit} marker={mark ? meshPoint(mesh, mark) : null} />
+        <TerrainCutaway mesh={mesh} boundary={region.region} grid={data} unit={unit} marker={mark ? meshPoint(mesh, mark) : null} />
       )}
       {shown === "load3d" && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rule bg-panel px-4 py-3">
