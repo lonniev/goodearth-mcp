@@ -11,6 +11,7 @@
 
 import { useState } from "react";
 import { getStoredNpub, logOut } from "@tollbooth-dpyc/web";
+import { forgetSavedTerrain } from "../lib/terrainStore";
 import { FORGET_PHRASE, forgetMyGround } from "../lib/mcp";
 import { clear as clearUndo } from "../lib/undo";
 import { tour } from "../lib/tour/targets";
@@ -37,6 +38,7 @@ export default function ForgetMe({ onForgotten }: { onForgotten: () => void }) {
         clearUndo();
         window.localStorage.removeItem(`goodearth:regions:v1:${getStoredNpub()}`);
         window.localStorage.removeItem(`goodearth:active-region:v1:${getStoredNpub()}`);
+        forgetSavedTerrain();
       } catch { /* a browser that refuses storage has nothing cached anyway */ }
       logOut();
       onForgotten();

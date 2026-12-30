@@ -1107,7 +1107,7 @@ const words = {
   "lib.tour.terrain.water.title": "Water",
   "lib.tour.terrain.water.says": "Elevation is the lidar view. Storm and Trench come later.",
   "lib.tour.terrain.run.title": "View terrain",
-  "lib.tour.terrain.run.says": "The cost is shown before the run. Survey before digging.",
+  "lib.tour.terrain.run.says": "Survey before digging.",
   "lib.tour.terrain.parcel.title": "The parcel",
   "lib.tour.terrain.parcel.says": "Find the parcel by address, id, or owner and town, then use it as the boundary.",
 };

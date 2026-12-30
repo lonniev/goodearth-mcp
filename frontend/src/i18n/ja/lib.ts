@@ -997,7 +997,7 @@ const words: Translation = {
   "lib.tour.terrain.water.title": "水",
   "lib.tour.terrain.water.says": "標高はライダーの表示です。嵐と溝は後の段階です。",
   "lib.tour.terrain.run.title": "地形を見る",
-  "lib.tour.terrain.run.says": "実行前に料金が出ます。掘る前に測量を。",
+  "lib.tour.terrain.run.says": "掘る前に測量を。",
   "lib.tour.terrain.parcel.title": "筆界",
   "lib.tour.terrain.parcel.says": "住所、番号、または所有者と町で筆を探し、境界に使います。",
 };

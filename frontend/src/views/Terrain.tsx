@@ -4,6 +4,8 @@
 // lidar view; Storm and Trench are marked coming later and do not run.
 
 import { useCallback, useEffect, useState } from "react";
+import { QuoteScroller, useTimezone, useTour } from "@tollbooth-dpyc/web/react";
+import { formatDate } from "@tollbooth-dpyc/web";
 import PlotsMap, { type SunControl } from "../components/PlotsMap";
 import Provenance from "../components/Provenance";
 import SoilCard from "../components/SoilCard";
@@ -21,7 +23,7 @@ import { useT } from "../i18n";
 import {
   parcelOutline, priceOf, soilTempProjection, terrainView, waterBalance,
   type ParcelCandidate, type ParcelOutlineResult, type SoilProfileResult,
-  type SoilWindowResult, type TerrainViewResult, type WaterBalanceResult,
+  type SoilWindowResult, type WaterBalanceResult,
 } from "../lib/mcp";
 import { loadSoil } from "../lib/pageLoads";
 import { quoteStyles, TERRAIN_QUOTES } from "../lib/quotes";
@@ -31,10 +33,14 @@ import {
   gradeWord, pageLabel, parcelQuery, plainFault, showElevation,
   TERRAIN_TABS, WATER_VIEWS, type TerrainTab, type WaterView,
 } from "../lib/terrainUi";
+import {
+  fromRead, geometryFingerprint, hasTablePage, loadTerrain, LOW_SPOTS_PER_PAGE, LOW_SPOTS_PER_READ,
+  readPageFor, saveTerrain, tablePage, tablePages, withMoreSpots, type SavedTerrain,
+} from "../lib/terrainStore";
+import { clockTime } from "../lib/clock";
 import { tour } from "../lib/tour/targets";
 import { useSunLayer } from "../lib/useSunLayer";
 import { waterLine } from "../lib/waterLine";
-import { QuoteScroller, useTour } from "@tollbooth-dpyc/web/react";
 
 const PILL = "min-h-11 shrink-0 rounded-full border px-3.5 text-[0.78125rem] font-medium";
 const PILL_ON = `${PILL} border-ink bg-ink text-paper`;
@@ -258,22 +264,39 @@ function WaterTab({
 
 function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F" | "C"; onCost?: (sats: number) => void }) {
   const t = useT();
-  const [price, setPrice] = useState<number | null>(null);
+  const fingerprint = geometryFingerprint(region.region);
+  const [saved, setSaved] = useState<SavedTerrain | null>(() => loadTerrain(region.id, fingerprint));
   const [busy, setBusy] = useState(false);
-  const [data, setData] = useState<TerrainViewResult | null>(null);
-  const [at, setAt] = useState<Date | null>(null);
   const [fault, setFault] = useState<{ kind: string; text: string } | null>(null);
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
 
-  useEffect(() => { void priceOf("goodearth_terrain_view").then(setPrice); }, []);
+  // Another plot, or this plot with its boundary redrawn: show what was read
+  // for THAT ground, or nothing.
+  useEffect(() => {
+    setSaved(loadTerrain(region.id, fingerprint));
+    setFault(null); setPage(0);
+  }, [region.id, fingerprint]);
 
-  const run = async (nextPage = 0) => {
+  /// Count a read that answered toward the session's spend on Account. A view
+  /// shown again from what was kept is not a read and is not counted.
+  const reportCost = () => {
+    if (!onCost) return;
+    priceOf("goodearth_terrain_view")
+      .then((p) => { if (p != null) onCost(p); })
+      .catch(() => { /* the view stands even if its price is unreadable */ });
+  };
+
+  /// Read the lidar view afresh, from its first low-spot page.
+  const run = async () => {
     setBusy(true); setFault(null);
     try {
-      const r = await terrainView(region.id, nextPage, 20);
+      const r = await terrainView(region.id, 0, LOW_SPOTS_PER_READ);
       if (!r.success) { setFault(plainFault(r.error || t("views.terrain.notAvailable"))); return; }
-      setData(r); setAt(new Date()); setPage(nextPage);
+      const next = fromRead(fingerprint, r, 0);
+      saveTerrain(region.id, next);
+      reportCost();
+      setSaved(next); setPage(0);
     } catch (e) {
       setFault(plainFault(e));
     } finally {
@@ -281,16 +304,33 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
     }
   };
 
-  if (fault) return <Fault {...fault} onRetry={() => void run(page)} />;
+  /// Show table page `next`, reading the tool's next low-spot page only when
+  /// what is kept does not already hold it (more than 100 low spots).
+  const turn = async (next: number) => {
+    if (!saved) return;
+    if (hasTablePage(saved, next)) { setPage(next); return; }
+    setBusy(true); setFault(null);
+    try {
+      const want = readPageFor(next);
+      const r = await terrainView(region.id, want, LOW_SPOTS_PER_READ);
+      if (!r.success) { setFault(plainFault(r.error || t("views.terrain.notAvailable"))); return; }
+      const merged = withMoreSpots(saved, r, want);
+      saveTerrain(region.id, merged);
+      reportCost();
+      setSaved(merged); setPage(next);
+    } catch (e) {
+      setFault(plainFault(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  if (!data) {
+  if (!saved) {
+    if (fault) return <Fault {...fault} onRetry={() => void run()} />;
     return (
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <span className="font-mono text-[0.75rem] text-ink-soft">
-            {t("views.terrain.cost")} <b className="text-ink">{price == null ? "—" : price}</b>
-          </span>
-          <button disabled={busy} onClick={() => void run(0)} {...tour("terrain.run")}
+          <button disabled={busy} onClick={() => void run()} {...tour("terrain.run")}
             className="min-h-11 rounded-full border-[1.5px] border-ink bg-ink px-4 text-[0.8125rem] font-semibold text-paper disabled:opacity-50">
             {busy ? t("views.terrain.reading") : t("views.terrain.viewTerrain")}
           </button>
@@ -300,15 +340,26 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
     );
   }
 
+  const data = saved.view;
   const layer = data.layers.terrain;
   const min = data.elevation_min_m.value;
   const max = data.elevation_max_m.value;
+  const spots = tablePage(saved, page);
+  const pages = tablePages(data.low_spots.total);
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Chip text={`${layer.source} · ${layer.resolution_m} m`} grade={layer.grade} />
-        <Provenance tool="goodearth_terrain_view" at={at} onCost={onCost} />
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <ReadOn at={new Date(saved.at)} />
+          <button disabled={busy} onClick={() => void run()} {...tour("terrain.run")}
+            className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem] disabled:opacity-50">
+            {busy ? t("views.terrain.reading") : t("views.terrain.refresh")}
+          </button>
+        </div>
       </div>
+      {busy && <TerrainWait />}
+      {fault && <Fault {...fault} onRetry={() => void run()} />}
       <div className="grid gap-2 sm:grid-cols-2">
         <img alt={t("views.terrain.hillshade")} src={`data:image/png;base64,${data.hillshade_png}`}
           className="w-full rounded-md border border-rule bg-panel" />
@@ -323,7 +374,7 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
       </div>
       <details className="rounded-md border border-rule bg-panel px-3 py-2" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
         <summary className="min-h-11 cursor-pointer text-[0.78125rem]">{t("views.terrain.lowSpots")}</summary>
-        {data.low_spots.items.length === 0 ? (
+        {spots.length === 0 ? (
           <p className="pb-2 text-[0.78125rem] text-ink-soft">{t("views.terrain.noLowSpots")}</p>
         ) : (
           <table className="w-full text-[0.75rem]">
@@ -335,9 +386,9 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
               </tr>
             </thead>
             <tbody>
-              {data.low_spots.items.map((spot, i) => (
+              {spots.map((spot, i) => (
                 <tr key={i} className="border-t border-band">
-                  <td className="py-1">{page * data.low_spots.page_size + i + 1}</td>
+                  <td className="py-1">{page * LOW_SPOTS_PER_PAGE + i + 1}</td>
                   <td className="py-1 text-right font-mono">{showElevation(spot.max_depth_m, unit)}</td>
                   <td className="py-1 text-right font-mono">{Math.round(spot.capacity_m3)}</td>
                 </tr>
@@ -346,17 +397,29 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
           </table>
         )}
         <p className="mt-1 text-[0.6875rem] text-ink-soft">{t("views.terrain.capacityNote")}</p>
-        {data.low_spots.pages > 1 && (
+        {pages > 1 && (
           <div className="mt-2 flex justify-end gap-2">
-            <button disabled={page <= 0} onClick={() => void run(page - 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.prev")}</button>
-            <span className="self-center font-mono text-[0.6875rem]">{pageLabel(page, data.low_spots.page_size, data.low_spots.total)}</span>
-            <button disabled={page + 1 >= data.low_spots.pages} onClick={() => void run(page + 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.next")}</button>
+            <button disabled={busy || page <= 0} onClick={() => void turn(page - 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.prev")}</button>
+            <span className="self-center font-mono text-[0.6875rem]">{pageLabel(page, LOW_SPOTS_PER_PAGE, data.low_spots.total)}</span>
+            <button disabled={busy || page + 1 >= pages} onClick={() => void turn(page + 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.next")}</button>
           </div>
         )}
       </details>
       {data.note && <p className="text-[0.75rem] text-ink-soft">{data.note}</p>}
       <p className="text-[0.75rem] text-ink-soft">{data.caveat || t("views.terrain.caveat")}</p>
     </div>
+  );
+}
+
+/** When a kept terrain view was read: the day with its year, and the time. */
+function ReadOn({ at }: { at: Date }) {
+  const t = useT();
+  const [, zone] = useTimezone();
+  const when = `${formatDate(at.toISOString(), zone, { month: "short", day: "numeric", year: "numeric" })} ${clockTime(at, zone)}`;
+  return (
+    <span className="data text-right text-[0.65625rem] font-normal text-ink-soft" title={t("ui.provenance.when")}>
+      {t("ui.provenance.read", { time: when })}
+    </span>
   );
 }
 
@@ -422,7 +485,6 @@ function ParcelTab({
   const [owner, setOwner] = useState("");
   const [town, setTown] = useState("");
   const [state, setState] = useState("");
-  const [price, setPrice] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [data, setData] = useState<ParcelOutlineResult | null>(null);
   const [at, setAt] = useState<Date | null>(null);
@@ -430,8 +492,6 @@ function ParcelTab({
   const [page, setPage] = useState(0);
   const [picked, setPicked] = useState<ParcelCandidate | null>(null);
   const [saved, setSaved] = useState("");
-
-  useEffect(() => { void priceOf("goodearth_parcel_outline").then(setPrice); }, []);
 
   const lookup = async (nextPage = 0, boundary?: SavedRegion["region"]) => {
     const description = parcelQuery({ address, parcelId, owner, town, state });
@@ -484,9 +544,6 @@ function ParcelTab({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <span className="font-mono text-[0.75rem] text-ink-soft">
-          {t("views.terrain.cost")} <b className="text-ink">{price == null ? "—" : price}</b>
-        </span>
         <button disabled={busy} onClick={() => void lookup(0)}
           className="min-h-11 rounded-full border-[1.5px] border-ink bg-ink px-4 text-[0.8125rem] font-semibold text-paper disabled:opacity-50">
           {busy ? t("views.terrain.reading") : t("views.terrain.findParcel")}

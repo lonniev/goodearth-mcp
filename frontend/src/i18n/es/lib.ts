@@ -1025,7 +1025,7 @@ const words: Translation = {
   "lib.tour.terrain.water.title": "Agua",
   "lib.tour.terrain.water.says": "Elevación es la vista lidar. Tormenta y Zanja llegan después.",
   "lib.tour.terrain.run.title": "Ver terreno",
-  "lib.tour.terrain.run.says": "El costo se muestra antes de ejecutar. Mide antes de cavar.",
+  "lib.tour.terrain.run.says": "Mide antes de cavar.",
   "lib.tour.terrain.parcel.title": "La parcela",
   "lib.tour.terrain.parcel.says": "Busca la parcela por dirección, id, o dueño y pueblo, y úsala como lindero.",
 };

@@ -32,10 +32,10 @@ describe("terrain quotes", () => {
     assert.equal(Object.keys(en).filter((k) => k.startsWith("lib.quotes.terrain.")).length, 7);
   });
 
-  it("show on the Terrain page while Soil, Elevation and Parcel are read", () => {
+  it("show on the Terrain page while Soil, Elevation and Parcel are read, and while Elevation is refreshed", () => {
     const terrain = src("../views/Terrain.tsx");
     assert.match(terrain, /quotes=\{TERRAIN_QUOTES\}/);
-    assert.equal(terrain.match(/<TerrainWait \/>/g)?.length, 3);
+    assert.equal(terrain.match(/<TerrainWait \/>/g)?.length, 4);
     assert.match(terrain, /\{busy && <TerrainWait \/>\}/);
   });
 
