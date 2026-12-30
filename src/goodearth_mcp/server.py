@@ -28,6 +28,7 @@ from typing import Annotated, Any
 
 import httpx
 from fastmcp import FastMCP
+from fastmcp.skills.provider import SkillsDirectoryProvider
 from mcp.types import Icon
 from pydantic import Field
 from shapely.geometry import Point, Polygon
@@ -62,6 +63,7 @@ from goodearth_mcp import (
     roster,
     season,
     seasons,
+    skills,
     soil_inputs,
     soil_units,
     sources,
@@ -209,7 +211,13 @@ mcp = FastMCP(
         "## Pricing\n"
         "Tool prices are set dynamically by the operator's pricing model. Use "
         "`goodearth_check_price` to preview costs and `goodearth_check_balance` "
-        "to see your balance."
+        "to see your balance.\n\n"
+        "## Skills\n"
+        "Canonical SKILL.md workflows are served as skill:// resources, Skills "
+        "extension entries, and @mcp.prompt templates. Ask for the "
+        "`parcel-orienteering` skill, or call the `parcel_orienteering` prompt, "
+        "to look up a parcel and present a TLDR clockwise orienteering walk of "
+        "its boundary."
     ),
 )
 
@@ -786,6 +794,8 @@ tool = register_standard_tools(
     service_version=__version__,
 )
 
+mcp.add_provider(SkillsDirectoryProvider(skills.skills_root()))
+
 
 
 BLOCK_FIELD = Field(
@@ -1008,6 +1018,23 @@ and yours does not."""
 def season_interview_prompt() -> str:
     """Walk a grower through planning a season on their own ground."""
     return SEASON_INTERVIEW
+
+
+@mcp.prompt(
+    name="parcel_orienteering",
+    title="Parcel Orienteering Summary",
+    description=(
+        "Look up a property parcel in GoodEarth and present a TLDR KISS "
+        "surveyor's orienteering description of the boundary."
+    ),
+)
+def parcel_orienteering_prompt(place: str = "") -> str:
+    """Look up a parcel and walk its boundary clockwise."""
+    body = skills.skill_body("parcel-orienteering")
+    wanted = (place or "").strip()
+    if wanted:
+        return f"{body}\n\nLook up: {wanted}"
+    return body
 
 @tool
 @runtime.paid_tool(GDD_SEASON_CURVE_UUID)
