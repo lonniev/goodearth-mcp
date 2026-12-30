@@ -57,6 +57,21 @@ export const NATURALIST_QUOTES: ReadonlyArray<Quote> = worded("naturalist", [
   "Aldo Leopold, A Sand County Almanac",
 ]);
 
+/// Shown while the Terrain page reads the land — elevation, soil, sun and
+/// parcel: surveying, gazing at landscapes, hills and contours. Every line was
+/// checked word for word against the Project Gutenberg texts: Thoreau's Walden
+/// (#205) and Walking (#1022), Muir's Steep Trails (#326) and White's Selborne
+/// (#1408). There is no registry copy, so the scroller is given no source.
+export const TERRAIN_QUOTES: ReadonlyArray<Quote> = worded("terrain", [
+  "Henry David Thoreau, Walden",
+  "Henry David Thoreau, Walden",
+  "Henry David Thoreau, Walden",
+  "Henry David Thoreau, Walden",
+  "Henry David Thoreau, Walking",
+  "John Muir, Steep Trails",
+  "Gilbert White, The Natural History of Selborne",
+]);
+
 /** The almanac's look: a soft-ink eyebrow, a display-face italic quote between
  *  honey marks, the author in the data face. */
 export const quoteStyles: QuoteScrollerClassNames = {

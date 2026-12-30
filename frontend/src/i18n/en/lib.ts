@@ -386,6 +386,15 @@ const words = {
   "lib.quotes.naturalist.8": "Those who contemplate the beauty of the earth find reserves of strength that will endure as long as life lasts.",
   "lib.quotes.naturalist.9": "There are some who can live without wild things, and some who cannot.",
 
+  // Shown while the Terrain page reads the land: surveying, gazing at landscapes, hills.
+  "lib.quotes.terrain.1": "For many years I was self-appointed inspector of snow storms and rain storms, and did my duty faithfully; surveyor, if not of highways, then of forest paths and all across-lot routes, keeping them open, and ravines bridged and passable at all seasons, where the public heel had testified to their utility.",
+  "lib.quotes.terrain.2": "I have thus surveyed the country on every side within a dozen miles of where I live.",
+  "lib.quotes.terrain.3": "Wherever I sat, there I might live, and the landscape radiated from me accordingly.",
+  "lib.quotes.terrain.4": "That way I looked between and over the near green hills to some distant and higher ones in the horizon, tinged with blue.",
+  "lib.quotes.terrain.5": "There is in fact a sort of harmony discoverable between the capabilities of the landscape within a circle of ten miles' radius, or the limits of an afternoon walk, and the threescore years and ten of human life.",
+  "lib.quotes.terrain.6": "I held my commanding foothold in the sky for two hours, gazing on the glorious landscapes spread maplike around the immense horizon, and tracing the outlines of the ancient lava-streams extending far into the surrounding plains, and the pathways of vanished glaciers of which Shasta had been the center.",
+  "lib.quotes.terrain.7": "The parish I live in is a very abrupt, uneven country, full of hills and woods, and therefore full of birds.",
+
   // The barometer's warning ("Storm likely · Sat") and the words on its face.
   "lib.storm.level.unsettled": "Unsettled",
   "lib.storm.level.likely": "Storm likely",

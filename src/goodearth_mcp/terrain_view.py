@@ -180,6 +180,9 @@ def _png(gray: np.ndarray) -> str:
         rs = max(1, math.ceil(img.shape[0] / IMAGE_MAX))
         cs = max(1, math.ceil(img.shape[1] / IMAGE_MAX))
         img = img[::rs, ::cs]
+    # A column step leaves a strided view, which the PNG encoder refuses
+    # ("invalid data shape, strides, or dtype"). Copy it into a contiguous array.
+    img = np.ascontiguousarray(img)
     return base64.b64encode(bytes(imagecodecs.png_encode(img))).decode()
 
 

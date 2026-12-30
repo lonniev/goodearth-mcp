@@ -24,6 +24,7 @@ import {
   type SoilWindowResult, type TerrainViewResult, type WaterBalanceResult,
 } from "../lib/mcp";
 import { loadSoil } from "../lib/pageLoads";
+import { quoteStyles, TERRAIN_QUOTES } from "../lib/quotes";
 import type { SavedRegion } from "../lib/regions";
 import { saveBlock } from "../lib/saveBlock";
 import {
@@ -33,7 +34,7 @@ import {
 import { tour } from "../lib/tour/targets";
 import { useSunLayer } from "../lib/useSunLayer";
 import { waterLine } from "../lib/waterLine";
-import { useTour } from "@tollbooth-dpyc/web/react";
+import { QuoteScroller, useTour } from "@tollbooth-dpyc/web/react";
 
 const PILL = "min-h-11 shrink-0 rounded-full border px-3.5 text-[0.78125rem] font-medium";
 const PILL_ON = `${PILL} border-ink bg-ink text-paper`;
@@ -56,6 +57,16 @@ function Fault({ kind, text, onRetry }: { kind: string; text: string; onRetry?: 
           {t("views.terrain.tryAgain")}
         </button>
       )}
+    </div>
+  );
+}
+
+/** While a Terrain tab reads the land: the shared quote scroller with the terrain quotes. */
+function TerrainWait() {
+  const t = useT();
+  return (
+    <div className="rounded-md border border-rule bg-panel" role="status">
+      <QuoteScroller quotes={TERRAIN_QUOTES} heading={t("views.terrain.reading")} intervalMs={6500} classNames={quoteStyles} />
     </div>
   );
 }
@@ -151,7 +162,7 @@ function SoilTab({ region, onCost }: { region: SavedRegion; onCost?: (sats: numb
   useEffect(() => { void load(); }, [load]);
 
   if (fault && !profile && !soil) return <Fault {...fault} onRetry={() => void load()} />;
-  if (!profile && !soil) return <p className="text-[0.78125rem] text-ink-soft">{t("views.terrain.reading")}</p>;
+  if (!profile && !soil) return <TerrainWait />;
 
   return (
     <div className="grid gap-3" {...tour("terrain.soil")}>
@@ -284,6 +295,7 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
             {busy ? t("views.terrain.reading") : t("views.terrain.viewTerrain")}
           </button>
         </div>
+        {busy && <TerrainWait />}
       </div>
     );
   }
@@ -480,6 +492,7 @@ function ParcelTab({
           {busy ? t("views.terrain.reading") : t("views.terrain.findParcel")}
         </button>
       </div>
+      {busy && !fault && <TerrainWait />}
       {fault && <Fault {...fault} onRetry={() => void lookup(page)} />}
       {data && !fault && (
         <>
