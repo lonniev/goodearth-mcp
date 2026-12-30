@@ -2,9 +2,13 @@
 // zoom, a vertical-exaggeration choice, and a reset. The drawing is
 // lib/terrain3d.ts; this measures the canvas and handles the pointer. Storm
 // paints its water on the same block through `overlay` and puts its playback
-// bar under it through `children`.
+// bar under it through `children`. A full-screen button pops the whole frame
+// out over the page (lib/cutawayPopout.ts) — the same canvas, camera and
+// playback, only resized — so it works the same on iPad Safari, iPhone and
+// desktop without the Fullscreen API.
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useT } from "../i18n";
 import {
@@ -13,6 +17,8 @@ import {
 } from "../lib/terrain3d";
 import { meshOutline } from "../lib/terrainOutline";
 import { showElevation } from "../lib/terrainUi";
+import { closesPopout } from "../lib/cutawayPopout";
+import { ICON } from "./ui";
 
 const ROUND = "grid h-9 w-9 place-items-center rounded-full border border-rule bg-panel/90 text-ink shadow-sm";
 
@@ -34,11 +40,29 @@ export default function TerrainCutaway({ mesh, boundary, grid, unit, marker, lab
 }) {
   const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
+  const popButton = useRef<HTMLButtonElement>(null);
   const [cam, setCam] = useState<Camera>(() => defaultCamera(mesh));
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [popped, setPopped] = useState(false);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
 
   useEffect(() => { setCam(defaultCamera(mesh)); }, [mesh]);
+
+  // Popped out: the page behind holds still, Escape comes back, and focus
+  // stays on the full-screen button as it moves between the two places.
+  useEffect(() => {
+    if (!popped) return;
+    const body = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const esc = (e: globalThis.KeyboardEvent) => { if (closesPopout(e.key)) setPopped(false); };
+    document.addEventListener("keydown", esc);
+    popButton.current?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = body;
+      document.removeEventListener("keydown", esc);
+      popButton.current?.focus({ preventScroll: true });
+    };
+  }, [popped]);
 
   const lo = mesh.min_m, hi = mesh.max_m;
   // Without a boundary or the grid's size, the block is drawn from whole cells.
@@ -49,6 +73,7 @@ export default function TerrainCutaway({ mesh, boundary, grid, unit, marker, lab
   );
 
   // Follow the canvas's size on screen; draw at the device's pixel density.
+  // Popping out moves the frame, so it is measured again then too.
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
@@ -57,7 +82,7 @@ export default function TerrainCutaway({ mesh, boundary, grid, unit, marker, lab
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [popped]);
 
   // The block projected once per camera and size; an overlay repaints from it.
   const prepared = useMemo(() => {
@@ -82,14 +107,14 @@ export default function TerrainCutaway({ mesh, boundary, grid, unit, marker, lab
   useEffect(() => {
     const el = canvas.current;
     if (!el || !prepared) return;
-    const frame = requestAnimationFrame(() => {
+    const raf = requestAnimationFrame(() => {
       const { width, height, dpr } = prepared;
       if (el.width !== Math.round(width * dpr)) el.width = Math.round(width * dpr);
       if (el.height !== Math.round(height * dpr)) el.height = Math.round(height * dpr);
       const ctx = el.getContext("2d");
       if (ctx) render(ctx, prepared, marker, overlay?.(prepared.scene), kept);
     });
-    return () => cancelAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
   }, [prepared, marker, overlay, kept]);
 
   // The wheel zooms the block, not the page (React's wheel handler cannot stop the scroll).
@@ -133,12 +158,19 @@ export default function TerrainCutaway({ mesh, boundary, grid, unit, marker, lab
     if (next) { e.preventDefault(); setCam(next()); }
   };
 
-  return (
-    <div className="overflow-hidden rounded-md border border-rule bg-[radial-gradient(ellipse_at_top,#ffffff,#efe7dc)]">
-      <div className="relative">
+  const popLabel = popped ? t("ui.fullscreenButton.exit") : t("ui.fullscreenButton.enter");
+  const view = (
+    <div data-cutaway-frame="" data-popped={popped ? "" : undefined}
+      role={popped ? "dialog" : undefined} aria-modal={popped || undefined} aria-label={popped ? (label ?? t("views.terrain.cutaway")) : undefined}
+      className={popped
+        ? "fixed inset-0 z-[1100] flex flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#ffffff,#efe7dc)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+        : "overflow-hidden rounded-md border border-rule bg-[radial-gradient(ellipse_at_top,#ffffff,#efe7dc)]"}>
+      <div className={popped ? "relative min-h-0 flex-1" : "relative"}>
         <canvas ref={canvas} role="img" tabIndex={0} aria-label={label ?? t("views.terrain.cutaway")}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
-          className="block aspect-[4/3] max-h-[68vh] w-full cursor-grab touch-none select-none outline-none active:cursor-grabbing sm:aspect-[16/10]"
+          className={`block w-full cursor-grab touch-none select-none outline-none active:cursor-grabbing ${popped
+            ? "h-full"
+            : "h-[clamp(14rem,44vh,30rem)]"}`}
           data-terrain-cutaway="" />
         <div role="group" aria-label={t("views.terrain.exaggeration")} title={t("views.terrain.exaggeration")}
           className="absolute right-2 top-2 flex items-center gap-0.5 rounded-full border border-rule bg-panel/90 p-0.5 shadow-sm">
@@ -154,6 +186,12 @@ export default function TerrainCutaway({ mesh, boundary, grid, unit, marker, lab
           <button aria-label={t("views.terrain.zoomIn")} title={t("views.terrain.zoomIn")} onClick={() => setCam((c) => zoomBy(c, 1.25))} className={ROUND}><Plus size={16} /></button>
           <button aria-label={t("views.terrain.zoomOut")} title={t("views.terrain.zoomOut")} onClick={() => setCam((c) => zoomBy(c, 0.8))} className={ROUND}><Minus size={16} /></button>
           <button aria-label={t("views.terrain.resetView")} title={t("views.terrain.resetView")} onClick={() => setCam(defaultCamera(mesh))} className={ROUND}><RotateCcw size={15} /></button>
+          <button ref={popButton} aria-label={popLabel} title={popLabel} aria-pressed={popped}
+            onClick={() => setPopped((p) => !p)} className={ROUND} data-cutaway-popout="">
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden="true">
+              <path d={popped ? ICON.collapse : ICON.expand} />
+            </svg>
+          </button>
         </div>
         {lo != null && hi != null && (
           <div className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full border border-rule bg-panel/90 px-2.5 py-1 font-mono text-[0.6875rem] text-ink shadow-sm">
@@ -166,4 +204,7 @@ export default function TerrainCutaway({ mesh, boundary, grid, unit, marker, lab
       {children}
     </div>
   );
+  // Moved to the body while popped out, so no scrolling or clipped ancestor
+  // can hold it; React keeps the same canvas, camera and playback.
+  return popped ? createPortal(view, document.body) : view;
 }
