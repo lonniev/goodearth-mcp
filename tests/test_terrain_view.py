@@ -126,3 +126,69 @@ def test_a_wide_block_returns_its_hillshade_and_contours(monkeypatch):
     for key in ("hillshade_png", "contour_png"):
         width, height = _png_size(out[key])
         assert 0 < width <= terrain_view.IMAGE_MAX and 0 < height <= terrain_view.IMAGE_MAX
+    mesh = out["mesh"]
+    assert mesh["rows"] <= terrain_view.MESH_MAX and mesh["cols"] == terrain_view.MESH_MAX
+    assert mesh["step"] == -(-out["cols"] // terrain_view.MESH_MAX)
+    assert len(mesh["heights"]) == mesh["rows"] * mesh["cols"]
+
+
+def _trapezoid_dem(rows: int, cols: int) -> np.ndarray:
+    """A sloping slanted-trapezoid plot, NaN outside, like Frogdale Farm."""
+    r, c = np.mgrid[0:rows, 0:cols].astype(np.float64)
+    dem = 120.0 + 22.0 * (r / rows) + 3.0 * np.sin(c / 37.0)
+    left = (rows - r) * 0.25
+    right = cols - r * 0.15
+    dem[(c < left) | (c > right)] = np.nan
+    return dem
+
+
+def test_the_mesh_is_capped_square_celled_and_keeps_the_shape():
+    for shape in ((900, 1100), (1100, 300), (40, 1500), (96, 96), (50, 70)):
+        rows, cols = shape
+        mesh = terrain_view._mesh(_trapezoid_dem(rows, cols), 0.35)
+        assert mesh["rows"] <= terrain_view.MESH_MAX and mesh["cols"] <= terrain_view.MESH_MAX
+        assert len(mesh["heights"]) == mesh["rows"] * mesh["cols"]
+        step = mesh["step"]
+        assert mesh["rows"] == -(-rows // step) and mesh["cols"] == -(-cols // step)
+        assert mesh["cell_m"] == round(0.35 * step, 3)
+        # One stride both ways: the block's aspect is the plot's, to within a cell.
+        assert abs(mesh["cols"] / mesh["rows"] - cols / rows) <= cols / rows / min(mesh["rows"], mesh["cols"]) + 1e-9
+
+
+def test_a_grid_within_the_cap_is_not_resampled():
+    dem = _trapezoid_dem(50, 70)
+    mesh = terrain_view._mesh(dem, 1.0)
+    assert (mesh["rows"], mesh["cols"], mesh["step"]) == (50, 70, 1)
+    flat = dem.ravel()
+    for got, want in zip(mesh["heights"], flat, strict=True):
+        assert (got is None) == bool(np.isnan(want))
+        if got is not None:
+            assert got == round(float(want), 2)
+
+
+def test_the_mesh_is_null_outside_the_plot_and_its_range_is_its_own():
+    dem = _trapezoid_dem(900, 1100)
+    mesh = terrain_view._mesh(dem, 0.35)
+    heights = mesh["heights"]
+    cols = mesh["cols"]
+    # The trapezoid's corners are outside the plot; its middle is inside.
+    assert heights[0] is None and heights[mesh["rows"] * cols - 1] is None
+    assert heights[(mesh["rows"] // 2) * cols + cols // 2] is not None
+    inside = [h for h in heights if h is not None]
+    assert mesh["min_m"] == min(inside) and mesh["max_m"] == max(inside)
+    finite = dem[np.isfinite(dem)]
+    assert float(finite.min()) - 0.01 <= mesh["min_m"] <= mesh["max_m"] <= float(finite.max()) + 0.01
+
+
+def test_an_empty_plot_has_a_mesh_of_nulls():
+    mesh = terrain_view._mesh(np.full((10, 12), np.nan), 1.0)
+    assert mesh["min_m"] is None and mesh["max_m"] is None
+    assert mesh["heights"] == [None] * 120
+
+
+def test_the_mesh_stays_small_on_the_wire():
+    import json
+
+    for shape in ((900, 1100), (1100, 300), (2000, 2000)):
+        mesh = terrain_view._mesh(_trapezoid_dem(*shape), 0.35)
+        assert len(json.dumps(mesh, separators=(",", ":"))) < 64_000

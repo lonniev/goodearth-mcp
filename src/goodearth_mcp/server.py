@@ -4011,6 +4011,9 @@ async def terrain_view(
 
     Low spots are depression capacity, not storm ponding. The grid is capped
     near 1,000,000 cells; a larger window is resampled and `cell_m` says so.
+    `mesh` is a coarse copy of the heights (at most 96 cells a side, row-major,
+    null outside the plot) for drawing the block in 3D. Each low spot's
+    `row`/`col` is on the full grid; mesh cell = grid cell // `mesh.step`.
     Every result says Survey before digging.
 
     Args:
