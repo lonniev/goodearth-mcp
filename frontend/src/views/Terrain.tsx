@@ -575,32 +575,38 @@ function StormPane({
   const choose = (index: number) => setChosen((c) => toggleSpot(c, index));
   return (
     <div className="grid gap-3" {...tour("terrain.storm")}>
-      <div className="flex justify-end"><ReadOn at={new Date(saved.at)} /></div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="grid content-start gap-2.5 rounded-md border border-rule bg-panel px-3 py-3">
-          <Choice label={t("views.terrain.storm.rain")} options={presets} word={(mm) => showRain(mm, unit)}
-            value={presets.find((p) => Math.abs(p - rainMm) < 0.01) ?? null} onPick={setRainMm}>
-            <span className="figure ml-auto text-[0.9375rem] font-semibold">{showRain(rainMm, unit)}</span>
-          </Choice>
-          <input type="range" aria-label={t("views.terrain.storm.rain")}
-            min={metric ? 5 : 0.2} max={metric ? 200 : 8} step={metric ? 5 : 0.1} value={shownRain}
-            onChange={(e) => setRainMm(Number(e.target.value) * (metric ? 1 : MM_PER_IN))}
-            className="w-full accent-[var(--color-frost)]" />
-          <Choice label={t("views.terrain.storm.ground")} options={MOISTURES} value={ground}
-            word={(m) => t(`views.terrain.storm.${m}`)} onPick={setMoisture}
-            note={before ? t("views.terrain.storm.groundFrom", { rain: showRain(before.rainMm, unit) }) : undefined} />
-          <Choice label={t("views.terrain.storm.cover")} options={COVERS} value={cover}
-            word={(c) => t(`views.terrain.storm.${c}`)} onPick={setCover} />
-          <Choice label={t("views.terrain.storm.group")} options={GROUPS} value={soil} word={(g) => g}
-            onPick={setGroup}
-            note={group ? undefined : surveyed ? t("views.terrain.storm.groupFrom") : t("views.terrain.storm.groupAssumed")} />
-        </div>
-        <div className="self-start">
-          <StormCutaway mesh={mesh} boundary={region.region} grid={view} unit={unit}
-            marker={chosen != null && saved.spots[chosen] ? meshPoint(mesh, saved.spots[chosen]) : null}
-            runoffM={result.runoffMm / 1000} />
+      <div className="grid gap-2.5 rounded-md border border-rule bg-panel px-3 py-2.5" data-storm-controls="">
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-2.5 [&_[role=radiogroup]]:flex-nowrap">
+          <div className="grid min-w-[17rem] flex-[1.6_1_17rem] content-start gap-1">
+            <Choice label={t("views.terrain.storm.rain")} options={presets} word={(mm) => showRain(mm, unit)}
+              value={presets.find((p) => Math.abs(p - rainMm) < 0.01) ?? null} onPick={setRainMm}>
+              <span className="figure ml-auto whitespace-nowrap text-[0.9375rem] font-semibold">{showRain(rainMm, unit)}</span>
+            </Choice>
+            <input type="range" aria-label={t("views.terrain.storm.rain")}
+              min={metric ? 5 : 0.2} max={metric ? 200 : 8} step={metric ? 5 : 0.1} value={shownRain}
+              onChange={(e) => setRainMm(Number(e.target.value) * (metric ? 1 : MM_PER_IN))}
+              className="w-full accent-[var(--color-frost)]" />
+          </div>
+          <div className="grid shrink-0 content-start">
+            <Choice label={t("views.terrain.storm.ground")} options={MOISTURES} value={ground}
+              word={(m) => t(`views.terrain.storm.${m}`)} onPick={setMoisture}
+              note={before ? t("views.terrain.storm.groundFrom", { rain: showRain(before.rainMm, unit) }) : undefined} />
+          </div>
+          <div className="grid shrink-0 content-start">
+            <Choice label={t("views.terrain.storm.cover")} options={COVERS} value={cover}
+              word={(c) => t(`views.terrain.storm.${c}`)} onPick={setCover} />
+          </div>
+          <div className="grid shrink-0 content-start">
+            <Choice label={t("views.terrain.storm.group")} options={GROUPS} value={soil} word={(g) => g}
+              onPick={setGroup}
+              note={group ? undefined : surveyed ? t("views.terrain.storm.groupFrom") : t("views.terrain.storm.groupAssumed")} />
+          </div>
+          <div className="ml-auto shrink-0 self-start"><ReadOn at={new Date(saved.at)} /></div>
         </div>
       </div>
+      <StormCutaway mesh={mesh} boundary={region.region} grid={view} unit={unit}
+        marker={chosen != null && saved.spots[chosen] ? meshPoint(mesh, saved.spots[chosen]) : null}
+        runoffM={result.runoffMm / 1000} />
       <div className="grid grid-cols-2 rounded-md border border-rule bg-panel sm:grid-cols-4">
         <Fact label={t("views.terrain.storm.runoff")} value={showRain(result.runoffMm, unit)} />
         <Fact label={t("views.terrain.storm.volume")} value={showVolume(result.runoffM3, unit, locale)} />
