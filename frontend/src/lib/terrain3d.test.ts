@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   arrange, autoExaggeration, buildScene, clampCamera, contourStep, defaultCamera, draw, EXAGGERATIONS,
-  makeView, meshPoint, orbit, spotFraction, surfacePoint, TILT_MAX, TILT_MIN, usableMesh, zoomBy,
+  makeView, meshPoint, orbit, sampleHeight, spotFraction, surfacePoint, TILT_MAX, TILT_MIN, usableMesh, zoomBy,
   type Ctx, type TerrainMesh,
 } from "./terrain3d.ts";
+import { insideRing, type MeshXY } from "./terrainOutline.ts";
 
 /// A square of flat ground, every cell inside.
 function flat(rows: number, cols: number, h = 100, cell = 1): TerrainMesh {
@@ -189,5 +190,96 @@ describe("low-spot markers", () => {
     draw(ctx, scene, defaultCamera(trapezoid()), 600, 400, 2, { u: 40, v: 30 });
     assert.equal(calls.filter((c) => c === "arc").length, without + 1);
     assert.ok(calls.includes("ellipse"));
+  });
+});
+
+/// The trapezoid()'s own boundary, in mesh units.
+const TRAPEZOID_OUTLINE: MeshXY[] = [{ u: 15, v: 0 }, { u: 80, v: 0 }, { u: 71, v: 60 }, { u: 0, v: 60 }];
+
+describe("sampleHeight", () => {
+  it("reads a cell corner as the mean of the plot cells that meet there", () => {
+    const m = flat(2, 2);
+    m.heights = [100, 102, 104, 106];
+    assert.equal(sampleHeight(m, 1, 1), 103);
+    assert.equal(sampleHeight(m, 0.5, 0), 100.5);
+  });
+  it("reads past the plot's cells from the nearest ones, with no spike", () => {
+    // Only the middle cell of a 3 × 3 mesh is plot; its corners are 100.
+    const heights: (number | null)[] = new Array(9).fill(null);
+    heights[4] = 100;
+    const m: TerrainMesh = { rows: 3, cols: 3, step: 1, cell_m: 1, min_m: 100, max_m: 100, heights };
+    for (const [u, v] of [[0, 0], [0.5, 2.7], [3, 3], [1.5, 0.2]]) assert.equal(sampleHeight(m, u, v), 100);
+  });
+  it("blends smoothly into a null neighbour instead of dropping to it", () => {
+    const t = trapezoid();
+    let worst = 0;
+    for (let v = 0.25; v < 60; v += 0.5) {
+      for (let u = 0.25; u < 80; u += 0.5) {
+        const a = sampleHeight(t, u, v)!, b = sampleHeight(t, u + 0.5, v)!;
+        worst = Math.max(worst, Math.abs(a - b));
+      }
+    }
+    assert.ok(worst < 2, `largest half-cell step ${worst} m`);
+  });
+});
+
+describe("buildScene along the plot's boundary", () => {
+  const wallsOf = (scene: ReturnType<typeof buildScene>) => scene.polys.filter((p) => p.kind === "wall");
+  const key = (n: number[]) => n.map((v) => v.toFixed(6)).join(",");
+
+  it("gives each side of the plot one flat wall, facing out", () => {
+    const scene = buildScene(trapezoid(), 2, 2, TRAPEZOID_OUTLINE);
+    const normals = new Set(wallsOf(scene).map((w) => key(w.normal!)));
+    assert.equal(normals.size, 4, "one facing per side, no staircase of cell edges");
+    // Each wall's outward normal points away from the plot.
+    const { cell_m: cell, rows, cols } = trapezoid();
+    for (const w of wallsOf(scene)) {
+      const mx = (w.pts[0][0] + w.pts[1][0]) / 2, my = (w.pts[0][1] + w.pts[1][1]) / 2;
+      const u = (mx + w.normal![0] * 0.2) / cell + cols / 2, v = rows / 2 - (my + w.normal![1] * 0.2) / cell;
+      assert.equal(insideRing(TRAPEZOID_OUTLINE, u, v), false);
+    }
+  });
+
+  it("faces the same way whichever way the boundary was drawn", () => {
+    const a = new Set(wallsOf(buildScene(trapezoid(), 2, 2, TRAPEZOID_OUTLINE)).map((w) => key(w.normal!)));
+    const b = new Set(wallsOf(buildScene(trapezoid(), 2, 2, [...TRAPEZOID_OUTLINE].reverse())).map((w) => key(w.normal!)));
+    assert.deepEqual([...a].sort(), [...b].sort());
+  });
+
+  it("tops every wall on the surface's own edge, so no crack shows between them", () => {
+    const scene = buildScene(trapezoid(), 2, 2, TRAPEZOID_OUTLINE);
+    const rim = new Set(scene.polys.filter((p) => p.kind === "surface").flatMap((p) => p.pts.map((q) => key(q))));
+    const tops = wallsOf(scene).filter((_, i) => i % 3 === 0); // the topsoil band of each step
+    for (const w of tops) {
+      assert.ok(rim.has(key(w.pts[0])) && rim.has(key(w.pts[1])), "wall top on a surface vertex");
+    }
+  });
+
+  it("keeps the surface inside the boundary and covers all of it", () => {
+    const scene = buildScene(trapezoid(), 2, 2, TRAPEZOID_OUTLINE);
+    const { cell_m: cell, rows, cols } = trapezoid();
+    let a = 0;
+    for (const p of scene.polys.filter((q) => q.kind === "surface")) {
+      let s = 0;
+      for (let i = 0; i < p.pts.length; i++) {
+        const q = p.pts[i], r = p.pts[(i + 1) % p.pts.length];
+        s += q[0] * r[1] - r[0] * q[1];
+        const u = q[0] / cell + cols / 2, v = rows / 2 - q[1] / cell;
+        assert.ok(insideRing(TRAPEZOID_OUTLINE, u, v) || TRAPEZOID_OUTLINE.some((_, k) => {
+          const e0 = TRAPEZOID_OUTLINE[k], e1 = TRAPEZOID_OUTLINE[(k + 1) % 4];
+          return Math.abs((e1.u - e0.u) * (v - e0.v) - (e1.v - e0.v) * (u - e0.u)) < 1e-6;
+        }), "every surface point is inside or on the boundary");
+      }
+      a += Math.abs(s) / 2;
+    }
+    const expected = (65 + 71) / 2 * 60 * cell * cell;
+    assert.ok(Math.abs(a - expected) / expected < 1e-9);
+  });
+
+  it("draws whole cells with cell-edge walls when there is no boundary", () => {
+    const walls = wallsOf(buildScene(trapezoid(), 2, 2, null));
+    const normals = new Set(walls.map((w) => key(w.normal!)));
+    assert.deepEqual([...normals].sort(), [key([0, 1, 0]), key([1, 0, 0]), key([0, -1, 0]), key([-1, 0, 0])].sort());
+    assert.deepEqual(buildScene(trapezoid(), 2, 2).polys.length, buildScene(trapezoid(), 2, 2, null).polys.length);
   });
 });

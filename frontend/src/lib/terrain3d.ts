@@ -4,14 +4,20 @@
 //
 // The tool sends `mesh`: a coarse copy of the heights (at most 96 cells a
 // side, row 0 to the north, null outside the plot). Each cell is drawn as one
-// lit quad; each cell edge that borders the outside drops a wall to a flat
-// base, banded topsoil, subsoil and rock, so the plot stands as a block cut out
-// of the ground. Painter's algorithm, orthographic: the quads are sorted far
+// lit quad, and the block's sides drop as walls to a flat base, banded
+// topsoil, subsoil and rock, so the plot stands as a block cut out of the
+// ground. Given the plot's boundary (terrainOutline.ts), the block is cut along
+// it exactly — the cells it crosses are clipped to it and the walls follow it,
+// one flat face per side — so a slanted side is a clean straight edge, not a
+// staircase of cells. Without it, the block is whole cells, walled on every
+// cell edge that borders the outside. Painter's algorithm, orthographic: the quads are sorted far
 // to near and filled in that order. No 3D engine — a few thousand quads draw
 // in a few milliseconds, iPad Safari included.
 //
 // Everything here is plain arithmetic, so it is tested without a browser; the
 // component only measures the canvas, handles the pointer, and calls draw().
+
+import { clipOutline, type MeshXY } from "./terrainOutline.ts";
 
 export interface TerrainMesh {
   rows: number;
@@ -189,22 +195,21 @@ export interface Scene {
   exaggeration: number;
   lo: number;
   hi: number;
-  /// Corner heights, (rows + 1) × (cols + 1), scene units; NaN where no cell touches.
+  /// Corner heights, (rows + 1) × (cols + 1), scene units (cornerHeights(), exaggerated).
   corners: Float64Array;
 }
 
-/// The lit, contoured, walled block for this mesh at this exaggeration.
-/// Scene units are metres, x east and y north from the block's centre, z up.
-export function buildScene(mesh: TerrainMesh, exaggeration: number, contourM: number): Scene {
-  const { rows, cols, cell_m: cell } = mesh;
-  const { lo, hi } = range(mesh);
-  const relief = Math.max(hi - lo, 0.01);
+/// Corner heights in metres, (rows + 1) × (cols + 1): each the mean of the
+/// plot cells that meet there. A corner no plot cell touches takes the mean of
+/// its filled neighbours, ring by ring outward, so the surface can be read a
+/// little past the cells — where the exact boundary cuts across a cell whose
+/// centre the plot missed — without a spike or a hole.
+export function cornerHeights(mesh: TerrainMesh): Float64Array {
+  const { rows, cols } = mesh;
+  const W = cols + 1;
   const h = (r: number, c: number): number | null =>
     r < 0 || c < 0 || r >= rows || c >= cols ? null : mesh.heights[r * cols + c];
-
-  // A corner's height is the mean of the plot cells that meet there.
-  const W = cols + 1;
-  const corners = new Float64Array((rows + 1) * W).fill(NaN);
+  let z = new Float64Array((rows + 1) * W).fill(NaN);
   for (let r = 0; r <= rows; r++) {
     for (let c = 0; c <= cols; c++) {
       let sum = 0, n = 0;
@@ -212,12 +217,77 @@ export function buildScene(mesh: TerrainMesh, exaggeration: number, contourM: nu
         const v = h(rr, cc);
         if (typeof v === "number") { sum += v; n++; }
       }
-      if (n) corners[r * W + c] = (sum / n - lo) * exaggeration;
+      if (n) z[r * W + c] = sum / n;
     }
   }
+  for (let missing = z.some(Number.isNaN); missing;) {
+    const next = z.slice();
+    missing = false;
+    let filled = false;
+    for (let r = 0; r <= rows; r++) {
+      for (let c = 0; c <= cols; c++) {
+        if (!Number.isNaN(z[r * W + c])) continue;
+        let sum = 0, n = 0;
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const rr = r + dr, cc = c + dc;
+            if (rr < 0 || cc < 0 || rr > rows || cc > cols) continue;
+            const v = z[rr * W + cc];
+            if (!Number.isNaN(v)) { sum += v; n++; }
+          }
+        }
+        if (n) { next[r * W + c] = sum / n; filled = true; } else missing = true;
+      }
+    }
+    z = next;
+    if (!filled) break;
+  }
+  return z;
+}
+
+/// Bilinear height at mesh point (u, v) over a corner grid, clamped to the mesh.
+function bilinear(z: Float64Array, rows: number, cols: number, u: number, v: number): number {
+  const W = cols + 1;
+  const c0 = Math.min(cols - 1, Math.max(0, Math.floor(u)));
+  const r0 = Math.min(rows - 1, Math.max(0, Math.floor(v)));
+  const fu = Math.min(1, Math.max(0, u - c0)), fv = Math.min(1, Math.max(0, v - r0));
+  const a = z[r0 * W + c0], b = z[r0 * W + c0 + 1], c = z[(r0 + 1) * W + c0], d = z[(r0 + 1) * W + c0 + 1];
+  return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
+}
+
+const CORNERS = new WeakMap<TerrainMesh, Float64Array>();
+
+/// The ground's height in metres at mesh point (u, v), null if the mesh has none.
+/// A mesh is read once and treated as unchanging from then on.
+export function sampleHeight(mesh: TerrainMesh, u: number, v: number): number | null {
+  let corners = CORNERS.get(mesh);
+  if (!corners) CORNERS.set(mesh, (corners = cornerHeights(mesh)));
+  const z = bilinear(corners, mesh.rows, mesh.cols, u, v);
+  return Number.isFinite(z) ? z : null;
+}
+
+/// The lit, contoured, walled block for this mesh at this exaggeration.
+/// Scene units are metres, x east and y north from the block's centre, z up.
+///
+/// With the plot's `outline` (meshOutline()), the block is cut along the
+/// boundary itself: cells the boundary crosses are clipped to it, and the
+/// walls follow it, one flat face per side of the plot, their tops on the same
+/// points as the surface's edge. Without it, the block is built from whole
+/// cells, walled on every cell edge that borders the outside.
+export function buildScene(mesh: TerrainMesh, exaggeration: number, contourM: number, outline?: MeshXY[] | null): Scene {
+  const { rows, cols, cell_m: cell } = mesh;
+  const { lo, hi } = range(mesh);
+  const relief = Math.max(hi - lo, 0.01);
+  const h = (r: number, c: number): number | null =>
+    r < 0 || c < 0 || r >= rows || c >= cols ? null : mesh.heights[r * cols + c];
+
+  const W = cols + 1;
+  const metres = cornerHeights(mesh);
+  const corners = metres.map((m) => (m - lo) * exaggeration);
   const x = (c: number) => (c - cols / 2) * cell;
   const y = (r: number) => (rows / 2 - r) * cell;
   const at = (r: number, c: number): Vec3 => [x(c), y(r), corners[r * W + c]];
+  const point = (p: MeshXY): Vec3 => [x(p.u), y(p.v), bilinear(corners, rows, cols, p.u, p.v)];
 
   const extent = Math.max(rows, cols) * cell;
   const top = relief * exaggeration;
@@ -227,41 +297,77 @@ export function buildScene(mesh: TerrainMesh, exaggeration: number, contourM: nu
   const rock = base + depth * 0.3;
 
   const polys: Poly[] = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const v = h(r, c);
-      if (typeof v !== "number") continue;
-      const nw = at(r, c), ne = at(r, c + 1), se = at(r + 1, c + 1), sw = at(r + 1, c);
-      // Surface normal from the diagonals.
-      const d1: Vec3 = [se[0] - nw[0], se[1] - nw[1], se[2] - nw[2]];
-      const d2: Vec3 = [ne[0] - sw[0], ne[1] - sw[1], ne[2] - sw[2]];
-      const n: Vec3 = [d1[1] * d2[2] - d1[2] * d2[1], d1[2] * d2[0] - d1[0] * d2[2], d1[0] * d2[1] - d1[1] * d2[0]];
-      const len = Math.hypot(n[0], n[1], n[2]) || 1;
-      if (n[2] < 0) { n[0] = -n[0]; n[1] = -n[1]; n[2] = -n[2]; }
-      const lambert = Math.max(0, (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]) / len);
-      const fill = css(ramp((v - lo) / relief), 0.42 + 0.68 * lambert);
-      polys.push({ kind: "surface", pts: [nw, ne, se, sw], fill, lines: contours([nw, ne, se, sw], exaggeration, lo, contourM) });
 
-      // A wall on each edge that borders the outside.
-      const edges: [Vec3, Vec3, Vec3, number, number][] = [
-        [nw, ne, [0, 1, 0], r - 1, c],
-        [ne, se, [1, 0, 0], r, c + 1],
-        [se, sw, [0, -1, 0], r + 1, c],
-        [sw, nw, [-1, 0, 0], r, c - 1],
-      ];
-      for (const [a, b, normal, rr, cc] of edges) {
-        if (typeof h(rr, cc) === "number") continue;
-        const light = 0.55 + 0.5 * Math.max(0, normal[0] * LIGHT[0] + normal[1] * LIGHT[1]) / Math.hypot(LIGHT[0], LIGHT[1]);
-        const band = (z1a: number, z1b: number, z2a: number, z2b: number, color: RGB, k: number) =>
-          polys.push({
-            kind: "wall", normal,
-            pts: [[a[0], a[1], z1a], [b[0], b[1], z1b], [b[0], b[1], z2b], [a[0], a[1], z2a]],
-            fill: css(color, light * k),
-          });
-        const sa = Math.max(a[2] - soil, rock), sb = Math.max(b[2] - soil, rock);
-        band(a[2], b[2], sa, sb, TOPSOIL, 1);
-        band(sa, sb, rock, rock, SUBSOIL, 1);
-        band(rock, rock, base, base, ROCK, 1);
+  /// Cell (r, c)'s corners, NW NE SE SW, and its lit colour.
+  const quad = (r: number, c: number): { q: Vec3[]; fill: string } => {
+    const nw = at(r, c), ne = at(r, c + 1), se = at(r + 1, c + 1), sw = at(r + 1, c);
+    // Surface normal from the diagonals.
+    const d1: Vec3 = [se[0] - nw[0], se[1] - nw[1], se[2] - nw[2]];
+    const d2: Vec3 = [ne[0] - sw[0], ne[1] - sw[1], ne[2] - sw[2]];
+    const n: Vec3 = [d1[1] * d2[2] - d1[2] * d2[1], d1[2] * d2[0] - d1[0] * d2[2], d1[0] * d2[1] - d1[1] * d2[0]];
+    const len = Math.hypot(n[0], n[1], n[2]) || 1;
+    if (n[2] < 0) { n[0] = -n[0]; n[1] = -n[1]; n[2] = -n[2]; }
+    const lambert = Math.max(0, (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]) / len);
+    const v = h(r, c) ?? lo + (nw[2] + ne[2] + se[2] + sw[2]) / 4 / exaggeration;
+    return { q: [nw, ne, se, sw], fill: css(ramp((v - lo) / relief), 0.42 + 0.68 * lambert) };
+  };
+
+  /// A wall from a to b on the surface, banded topsoil, subsoil and rock down to the base.
+  const wall = (a: Vec3, b: Vec3, normal: Vec3) => {
+    const light = 0.55 + 0.5 * Math.max(0, normal[0] * LIGHT[0] + normal[1] * LIGHT[1]) / Math.hypot(LIGHT[0], LIGHT[1]);
+    const band = (z1a: number, z1b: number, z2a: number, z2b: number, color: RGB) =>
+      polys.push({
+        kind: "wall", normal,
+        pts: [[a[0], a[1], z1a], [b[0], b[1], z1b], [b[0], b[1], z2b], [a[0], a[1], z2a]],
+        fill: css(color, light),
+      });
+    const sa = Math.max(a[2] - soil, rock), sb = Math.max(b[2] - soil, rock);
+    band(a[2], b[2], sa, sb, TOPSOIL);
+    band(sa, sb, rock, rock, SUBSOIL);
+    band(rock, rock, base, base, ROCK);
+  };
+
+  const clipped = outline && outline.length >= 3 ? clipOutline(outline, rows, cols) : null;
+  if (clipped) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const state = clipped.state[r * cols + c];
+        if (!state) continue;
+        const { q, fill } = quad(r, c);
+        const lines = contours(q, exaggeration, lo, contourM);
+        if (state === 1) {
+          polys.push({ kind: "surface", pts: q, fill, lines });
+          continue;
+        }
+        const pts = clipped.pieces.get(r * cols + c)!.map(point);
+        polys.push({ kind: "surface", pts, fill, lines: lines.flatMap((l) => clipSegment(l, pts)) });
+      }
+    }
+    // Outward is to the left of a ring running clockwise on the map, north up.
+    const side = clipped.area > 0 ? 1 : -1;
+    for (const { a, b } of clipped.perimeter) {
+      const dx = b.u - a.u, dy = a.v - b.v;
+      const len = Math.hypot(dx, dy) || 1;
+      wall(point(a), point(b), [(side * -dy) / len, (side * dx) / len, 0]);
+    }
+  } else {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (typeof h(r, c) !== "number") continue;
+        const { q, fill } = quad(r, c);
+        const [nw, ne, se, sw] = q;
+        polys.push({ kind: "surface", pts: q, fill, lines: contours(q, exaggeration, lo, contourM) });
+
+        // A wall on each edge that borders the outside.
+        const edges: [Vec3, Vec3, Vec3, number, number][] = [
+          [nw, ne, [0, 1, 0], r - 1, c],
+          [ne, se, [1, 0, 0], r, c + 1],
+          [se, sw, [0, -1, 0], r + 1, c],
+          [sw, nw, [-1, 0, 0], r, c - 1],
+        ];
+        for (const [a, b, normal, rr, cc] of edges) {
+          if (typeof h(rr, cc) !== "number") wall(a, b, normal);
+        }
       }
     }
   }
@@ -269,11 +375,13 @@ export function buildScene(mesh: TerrainMesh, exaggeration: number, contourM: nu
   return { polys, diagonal, height: top + depth, zMid: (top + base) / 2, mesh, exaggeration, lo, hi, corners };
 }
 
+type Line = { a: Vec3; b: Vec3; index: boolean };
+
 /// Contour segments through one quad (marching squares on its corners).
-function contours(q: Vec3[], ex: number, lo: number, stepM: number): { a: Vec3; b: Vec3; index: boolean }[] {
+function contours(q: Vec3[], ex: number, lo: number, stepM: number): Line[] {
   const zs = q.map((p) => p[2] / ex + lo);
   const min = Math.min(...zs), max = Math.max(...zs);
-  const out: { a: Vec3; b: Vec3; index: boolean }[] = [];
+  const out: Line[] = [];
   for (let k = Math.ceil(min / stepM); k * stepM <= max; k++) {
     const level = k * stepM;
     const hits: Vec3[] = [];
@@ -290,19 +398,45 @@ function contours(q: Vec3[], ex: number, lo: number, stepM: number): { a: Vec3; 
   return out;
 }
 
+/// The parts of a contour segment inside a (possibly concave) piece of surface, seen from above.
+function clipSegment(l: Line, poly: Vec3[]): Line[] {
+  const { a, b } = l;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const ts = [0, 1];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    const ex = q[0] - p[0], ey = q[1] - p[1];
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = ((p[0] - a[0]) * ey - (p[1] - a[1]) * ex) / den;
+    const s = ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / den;
+    if (t > 0 && t < 1 && s >= 0 && s <= 1) ts.push(t);
+  }
+  ts.sort((m, n) => m - n);
+  const lerp = (t: number): Vec3 => [a[0] + dx * t, a[1] + dy * t, a[2] + (b[2] - a[2]) * t];
+  const out: Line[] = [];
+  for (let i = 1; i < ts.length; i++) {
+    if (ts[i] - ts[i - 1] < 1e-9) continue;
+    const m = lerp((ts[i] + ts[i - 1]) / 2);
+    if (insideXY(poly, m[0], m[1])) out.push({ a: lerp(ts[i - 1]), b: lerp(ts[i]), index: l.index });
+  }
+  return out;
+}
+
+function insideXY(poly: Vec3[], px: number, py: number): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a[1] > py) !== (b[1] > py) && px < ((b[0] - a[0]) * (py - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+
 /// A point on the surface at mesh coordinates (u, v), in scene units.
 export function surfacePoint(scene: Scene, u: number, v: number): Vec3 | null {
   const { rows, cols, cell_m: cell } = scene.mesh;
-  const W = cols + 1;
-  const c0 = Math.min(cols - 1, Math.max(0, Math.floor(u)));
-  const r0 = Math.min(rows - 1, Math.max(0, Math.floor(v)));
-  const fu = Math.min(1, Math.max(0, u - c0)), fv = Math.min(1, Math.max(0, v - r0));
-  const z = [scene.corners[r0 * W + c0], scene.corners[r0 * W + c0 + 1], scene.corners[(r0 + 1) * W + c0], scene.corners[(r0 + 1) * W + c0 + 1]];
-  const ok = z.filter((n) => Number.isFinite(n));
-  if (!ok.length) return null;
-  const fill = (n: number) => (Number.isFinite(n) ? n : ok.reduce((s, m) => s + m, 0) / ok.length);
-  const [a, b, c, d] = z.map(fill);
-  const height = (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
+  const height = bilinear(scene.corners, rows, cols, u, v);
+  if (!Number.isFinite(height)) return null;
   return [(u - cols / 2) * cell, (rows / 2 - v) * cell, height];
 }
 

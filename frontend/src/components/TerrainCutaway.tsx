@@ -9,12 +9,17 @@ import {
   buildScene, contourStep, defaultCamera, draw, EXAGGERATIONS, LEGEND_STOPS, orbit, zoomBy,
   type Camera, type TerrainMesh,
 } from "../lib/terrain3d";
+import { meshOutline } from "../lib/terrainOutline";
 import { showElevation } from "../lib/terrainUi";
 
 const ROUND = "grid h-9 w-9 place-items-center rounded-full border border-rule bg-panel/90 text-ink shadow-sm";
 
-export default function TerrainCutaway({ mesh, unit, marker }: {
+export default function TerrainCutaway({ mesh, boundary, grid, unit, marker }: {
   mesh: TerrainMesh;
+  /// The plot as saved (GeoJSON polygon or pin): the block is cut along it.
+  boundary: unknown;
+  /// The full lidar grid the mesh was coarsened from, which spans the plot's box.
+  grid: { rows?: number; cols?: number };
   unit: "F" | "C";
   /// The chosen low spot, in mesh-cell units, or null.
   marker: { u: number; v: number } | null;
@@ -28,9 +33,11 @@ export default function TerrainCutaway({ mesh, unit, marker }: {
   useEffect(() => { setCam(defaultCamera(mesh)); }, [mesh]);
 
   const lo = mesh.min_m, hi = mesh.max_m;
+  // Without a boundary or the grid's size, the block is drawn from whole cells.
+  const outline = useMemo(() => meshOutline(boundary, { rows: grid.rows, cols: grid.cols }, mesh.step), [boundary, grid.rows, grid.cols, mesh.step]);
   const scene = useMemo(
-    () => buildScene(mesh, cam.exaggeration, contourStep((hi ?? 0) - (lo ?? 0), unit)),
-    [mesh, cam.exaggeration, unit, lo, hi],
+    () => buildScene(mesh, cam.exaggeration, contourStep((hi ?? 0) - (lo ?? 0), unit), outline),
+    [mesh, outline, cam.exaggeration, unit, lo, hi],
   );
 
   // Follow the canvas's size on screen; draw at the device's pixel density.
