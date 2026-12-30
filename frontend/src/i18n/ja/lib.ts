@@ -999,7 +999,7 @@ const words: Translation = {
   "lib.tour.terrain.run.title": "地形を見る",
   "lib.tour.terrain.run.says": "掘る前に測量を。",
   "lib.tour.terrain.storm.title": "嵐",
-  "lib.tour.terrain.storm.says": "雨量を選ぶと、どのくぼ地がためて、どれがあふれるかを地図が示します。",
+  "lib.tour.terrain.storm.says": "雨量を選ぶと、雨が3Dで区画を流れ、くぼ地を満たしてあふれる様子が見られます。",
   "lib.tour.terrain.parcel.title": "筆界",
   "lib.tour.terrain.parcel.says": "住所、番号、または所有者と町で筆を探し、境界に使います。",
 };

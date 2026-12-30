@@ -1,0 +1,1 @@
+- Terrain → Water → Storm: the storm now plays on the plot's 3D cutaway. The runoff falls as rain over 24 hours and a shallow-water model runs it across the lidar surface — sheet flow, rivulets, hollows filling and spilling on, water leaving at the plot's edge — with play, pause, replay and a timeline. Runs in the browser on the kept terrain view; no new reads.

@@ -1027,7 +1027,7 @@ const words: Translation = {
   "lib.tour.terrain.run.title": "Ver terreno",
   "lib.tour.terrain.run.says": "Mide antes de cavar.",
   "lib.tour.terrain.storm.title": "Tormenta",
-  "lib.tour.terrain.storm.says": "Elige una lluvia. El mapa muestra qué hoyos la retienen y cuáles se desbordan.",
+  "lib.tour.terrain.storm.says": "Elige una lluvia. Mírala correr por la parcela en 3D, llenar los hoyos y desbordarse.",
   "lib.tour.terrain.parcel.title": "La parcela",
   "lib.tour.terrain.parcel.says": "Busca la parcela por dirección, id, o dueño y pueblo, y úsala como lindero.",
 };

@@ -1109,7 +1109,7 @@ const words = {
   "lib.tour.terrain.run.title": "View terrain",
   "lib.tour.terrain.run.says": "Survey before digging.",
   "lib.tour.terrain.storm.title": "Storm",
-  "lib.tour.terrain.storm.says": "Pick a rain. The map shows which low spots hold it and which spill.",
+  "lib.tour.terrain.storm.says": "Pick a rain. Watch it run across the plot in 3D, fill the low spots and spill on.",
   "lib.tour.terrain.parcel.title": "The parcel",
   "lib.tour.terrain.parcel.says": "Find the parcel by address, id, or owner and town, then use it as the boundary.",
 };

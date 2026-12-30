@@ -18,6 +18,7 @@ import SoilTestForm from "../components/SoilTestForm";
 import SunPanel from "../components/SunPanel";
 import SunSpotCard from "../components/SunSpotCard";
 import SunSummary from "../components/SunSummary";
+import StormCutaway from "../components/StormCutaway";
 import TerrainCutaway from "../components/TerrainCutaway";
 import { useShare } from "../components/Share";
 import { PageTitle } from "../components/ui";
@@ -570,7 +571,6 @@ function StormPane({
   const presets: readonly number[] = metric ? RAIN_PRESETS_MM : RAIN_PRESETS_IN.map((p) => p * MM_PER_IN);
   const shownRain = metric ? rainMm : rainMm / MM_PER_IN;
   const spilling = result.spots.filter((s) => s.state === "spills").length;
-  const biggest = Math.max(1, ...result.spots.map((s) => saved.spots[s.index].capacity_m3));
   const fullness = (fill: number) => (fill >= 10 ? ">999%" : `${Math.round(fill * 100)}%`);
   const choose = (index: number) => setChosen((c) => toggleSpot(c, index));
   return (
@@ -595,20 +595,10 @@ function StormPane({
             onPick={setGroup}
             note={group ? undefined : surveyed ? t("views.terrain.storm.groupFrom") : t("views.terrain.storm.groupAssumed")} />
         </div>
-        <div className="relative self-start">
-          <img alt={t("views.terrain.storm.map")} src={`data:image/png;base64,${view.hillshade_png}`}
-            className="block w-full rounded-md border border-rule bg-panel" />
-          {result.spots.map((r) => {
-            const at = spotFraction(saved.spots[r.index], view.rows, view.cols);
-            if (!at) return null;
-            const size = 8 + 14 * Math.sqrt(saved.spots[r.index].capacity_m3 / biggest);
-            return (
-              <button key={r.index} aria-label={`${t("views.terrain.lowSpot")} ${r.index + 1}`} data-storm-spot={r.state}
-                onClick={() => choose(r.index)}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ${STATE_TONE[r.state]} ${chosen === r.index ? "ring-2 ring-ink" : ""}`}
-                style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%`, width: size, height: size }} />
-            );
-          })}
+        <div className="self-start">
+          <StormCutaway mesh={mesh} boundary={region.region} grid={view} unit={unit}
+            marker={chosen != null && saved.spots[chosen] ? meshPoint(mesh, saved.spots[chosen]) : null}
+            runoffM={result.runoffMm / 1000} />
         </div>
       </div>
       <div className="grid grid-cols-2 rounded-md border border-rule bg-panel sm:grid-cols-4">
@@ -657,7 +647,7 @@ function StormPane({
         )}
       </details>
       <p className="text-[0.75rem] text-ink-soft">
-        {t("views.terrain.storm.method", { cn: Math.round(result.cn) })}
+        {t("views.terrain.storm.method", { cn: Math.round(result.cn) })} {t("views.terrain.storm.flowNote")}
         {saved.spots.length < view.low_spots.total && ` ${t("views.terrain.storm.largest", { n: saved.spots.length, total: view.low_spots.total })}`}
       </p>
       <p className="text-[0.75rem] text-ink-soft">{t("views.terrain.storm.caveat")}</p>

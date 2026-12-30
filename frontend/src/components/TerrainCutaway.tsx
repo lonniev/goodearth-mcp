@@ -1,20 +1,22 @@
 // The 3D cutaway of a plot: drag to turn, pinch, scroll or the buttons to
 // zoom, a vertical-exaggeration choice, and a reset. The drawing is
-// lib/terrain3d.ts; this measures the canvas and handles the pointer.
+// lib/terrain3d.ts; this measures the canvas and handles the pointer. Storm
+// paints its water on the same block through `overlay` and puts its playback
+// bar under it through `children`.
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useT } from "../i18n";
 import {
-  buildScene, contourStep, defaultCamera, draw, EXAGGERATIONS, LEGEND_STOPS, orbit, zoomBy,
-  type Camera, type TerrainMesh,
+  buildScene, contourStep, defaultCamera, EXAGGERATIONS, LEGEND_STOPS, orbit, paintBlock, prepare, render, zoomBy,
+  type Camera, type Scene, type SceneLayer, type TerrainMesh,
 } from "../lib/terrain3d";
 import { meshOutline } from "../lib/terrainOutline";
 import { showElevation } from "../lib/terrainUi";
 
 const ROUND = "grid h-9 w-9 place-items-center rounded-full border border-rule bg-panel/90 text-ink shadow-sm";
 
-export default function TerrainCutaway({ mesh, boundary, grid, unit, marker }: {
+export default function TerrainCutaway({ mesh, boundary, grid, unit, marker, label, overlay, children }: {
   mesh: TerrainMesh;
   /// The plot as saved (GeoJSON polygon or pin): the block is cut along it.
   boundary: unknown;
@@ -23,6 +25,12 @@ export default function TerrainCutaway({ mesh, boundary, grid, unit, marker }: {
   unit: "F" | "C";
   /// The chosen low spot, in mesh-cell units, or null.
   marker: { u: number; v: number } | null;
+  /// What the canvas says to a screen reader, when not the plain cutaway's words.
+  label?: string;
+  /// Painted with the block; a new one repaints it.
+  overlay?: (scene: Scene) => SceneLayer;
+  /// Shown under the canvas, inside the frame.
+  children?: ReactNode;
 }) {
   const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -51,18 +59,38 @@ export default function TerrainCutaway({ mesh, boundary, grid, unit, marker }: {
     return () => ro.disconnect();
   }, []);
 
+  // The block projected once per camera and size; an overlay repaints from it.
+  const prepared = useMemo(() => {
+    if (!size.w || !size.h) return null;
+    const dpr = Math.min(3, typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
+    return prepare(scene, cam, size.w, size.h, dpr);
+  }, [scene, cam, size]);
+
+  // With an overlay, the block is painted once per camera and copied under it each frame.
+  const layered = !!overlay;
+  const kept = useMemo(() => {
+    if (!prepared || !layered || typeof document === "undefined") return null;
+    const pic = document.createElement("canvas");
+    pic.width = Math.round(prepared.width * prepared.dpr);
+    pic.height = Math.round(prepared.height * prepared.dpr);
+    const ctx = pic.getContext("2d");
+    if (!ctx) return null;
+    paintBlock(ctx, prepared);
+    return pic;
+  }, [prepared, layered]);
+
   useEffect(() => {
     const el = canvas.current;
-    if (!el || !size.w || !size.h) return;
+    if (!el || !prepared) return;
     const frame = requestAnimationFrame(() => {
-      const dpr = Math.min(3, window.devicePixelRatio || 1);
-      if (el.width !== Math.round(size.w * dpr)) el.width = Math.round(size.w * dpr);
-      if (el.height !== Math.round(size.h * dpr)) el.height = Math.round(size.h * dpr);
+      const { width, height, dpr } = prepared;
+      if (el.width !== Math.round(width * dpr)) el.width = Math.round(width * dpr);
+      if (el.height !== Math.round(height * dpr)) el.height = Math.round(height * dpr);
       const ctx = el.getContext("2d");
-      if (ctx) draw(ctx, scene, cam, size.w, size.h, dpr, marker);
+      if (ctx) render(ctx, prepared, marker, overlay?.(prepared.scene), kept);
     });
     return () => cancelAnimationFrame(frame);
-  }, [scene, cam, size, marker]);
+  }, [prepared, marker, overlay, kept]);
 
   // The wheel zooms the block, not the page (React's wheel handler cannot stop the scroll).
   useEffect(() => {
@@ -106,33 +134,36 @@ export default function TerrainCutaway({ mesh, boundary, grid, unit, marker }: {
   };
 
   return (
-    <div className="relative overflow-hidden rounded-md border border-rule bg-[radial-gradient(ellipse_at_top,#ffffff,#efe7dc)]">
-      <canvas ref={canvas} role="img" tabIndex={0} aria-label={t("views.terrain.cutaway")}
-        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
-        className="block aspect-[4/3] max-h-[68vh] w-full cursor-grab touch-none select-none outline-none active:cursor-grabbing sm:aspect-[16/10]"
-        data-terrain-cutaway="" />
-      <div role="group" aria-label={t("views.terrain.exaggeration")} title={t("views.terrain.exaggeration")}
-        className="absolute right-2 top-2 flex items-center gap-0.5 rounded-full border border-rule bg-panel/90 p-0.5 shadow-sm">
-        <span aria-hidden className="px-1.5 font-mono text-[0.6875rem] text-ink-soft">↕</span>
-        {EXAGGERATIONS.map((x) => (
-          <button key={x} aria-pressed={cam.exaggeration === x} onClick={() => setCam((c) => ({ ...c, exaggeration: x }))}
-            className={`min-h-8 min-w-8 rounded-full px-1.5 font-mono text-[0.71875rem] ${cam.exaggeration === x ? "bg-ink text-paper" : "text-ink-soft"}`}>
-            {x}×
-          </button>
-        ))}
-      </div>
-      <div className="absolute bottom-2 right-2 flex gap-1.5">
-        <button aria-label={t("views.terrain.zoomIn")} title={t("views.terrain.zoomIn")} onClick={() => setCam((c) => zoomBy(c, 1.25))} className={ROUND}><Plus size={16} /></button>
-        <button aria-label={t("views.terrain.zoomOut")} title={t("views.terrain.zoomOut")} onClick={() => setCam((c) => zoomBy(c, 0.8))} className={ROUND}><Minus size={16} /></button>
-        <button aria-label={t("views.terrain.resetView")} title={t("views.terrain.resetView")} onClick={() => setCam(defaultCamera(mesh))} className={ROUND}><RotateCcw size={15} /></button>
-      </div>
-      {lo != null && hi != null && (
-        <div className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full border border-rule bg-panel/90 px-2.5 py-1 font-mono text-[0.6875rem] text-ink shadow-sm">
-          <span>{showElevation(lo, unit)}</span>
-          <span aria-hidden className="h-2 w-16 rounded-full" style={{ background: `linear-gradient(90deg, ${LEGEND_STOPS.join(", ")})` }} />
-          <span>{showElevation(hi, unit)}</span>
+    <div className="overflow-hidden rounded-md border border-rule bg-[radial-gradient(ellipse_at_top,#ffffff,#efe7dc)]">
+      <div className="relative">
+        <canvas ref={canvas} role="img" tabIndex={0} aria-label={label ?? t("views.terrain.cutaway")}
+          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
+          className="block aspect-[4/3] max-h-[68vh] w-full cursor-grab touch-none select-none outline-none active:cursor-grabbing sm:aspect-[16/10]"
+          data-terrain-cutaway="" />
+        <div role="group" aria-label={t("views.terrain.exaggeration")} title={t("views.terrain.exaggeration")}
+          className="absolute right-2 top-2 flex items-center gap-0.5 rounded-full border border-rule bg-panel/90 p-0.5 shadow-sm">
+          <span aria-hidden className="px-1.5 font-mono text-[0.6875rem] text-ink-soft">↕</span>
+          {EXAGGERATIONS.map((x) => (
+            <button key={x} aria-pressed={cam.exaggeration === x} onClick={() => setCam((c) => ({ ...c, exaggeration: x }))}
+              className={`min-h-8 min-w-8 rounded-full px-1.5 font-mono text-[0.71875rem] ${cam.exaggeration === x ? "bg-ink text-paper" : "text-ink-soft"}`}>
+              {x}×
+            </button>
+          ))}
         </div>
-      )}
+        <div className="absolute bottom-2 right-2 flex gap-1.5">
+          <button aria-label={t("views.terrain.zoomIn")} title={t("views.terrain.zoomIn")} onClick={() => setCam((c) => zoomBy(c, 1.25))} className={ROUND}><Plus size={16} /></button>
+          <button aria-label={t("views.terrain.zoomOut")} title={t("views.terrain.zoomOut")} onClick={() => setCam((c) => zoomBy(c, 0.8))} className={ROUND}><Minus size={16} /></button>
+          <button aria-label={t("views.terrain.resetView")} title={t("views.terrain.resetView")} onClick={() => setCam(defaultCamera(mesh))} className={ROUND}><RotateCcw size={15} /></button>
+        </div>
+        {lo != null && hi != null && (
+          <div className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full border border-rule bg-panel/90 px-2.5 py-1 font-mono text-[0.6875rem] text-ink shadow-sm">
+            <span>{showElevation(lo, unit)}</span>
+            <span aria-hidden className="h-2 w-16 rounded-full" style={{ background: `linear-gradient(90deg, ${LEGEND_STOPS.join(", ")})` }} />
+            <span>{showElevation(hi, unit)}</span>
+          </div>
+        )}
+      </div>
+      {children}
     </div>
   );
 }

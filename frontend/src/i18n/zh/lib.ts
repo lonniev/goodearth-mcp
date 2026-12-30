@@ -942,7 +942,7 @@ const words: Translation = {
   "lib.tour.terrain.run.title": "查看地形",
   "lib.tour.terrain.run.says": "开挖前先测量。",
   "lib.tour.terrain.storm.title": "暴雨",
-  "lib.tour.terrain.storm.says": "选一个雨量。地图显示哪些低洼处能存住，哪些会溢出。",
+  "lib.tour.terrain.storm.says": "选一个雨量。看雨水在 3D 中流过这块地，灌满低洼处并溢出。",
   "lib.tour.terrain.parcel.title": "地块边界",
   "lib.tour.terrain.parcel.says": "按地址、编号，或业主加城镇查找地块，再把它用作边界。",
 };
