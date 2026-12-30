@@ -96,11 +96,12 @@ export const TOURS: Record<Tour["page"], Tour> = {
 
   terrain: { page: "terrain", steps: worded("terrain", [
     { target: "terrain.tabs", guide: ["Read", "The tabs"] },
+    { target: "terrain.run", guide: ["Read", "View terrain"], before: "show-elevation" },
     { target: "terrain.soil", guide: ["Read", "Soil"], before: "show-soil" },
     { target: "terrain.sun", guide: ["Read", "Sun"], before: "show-sun" },
     { target: "terrain.sunview", guide: ["Read", "Sun"], before: "show-sun" },
     { target: "terrain.water", guide: ["Read", "Water"], before: "show-water" },
-    { target: "terrain.run", guide: ["Read", "View terrain"], before: "show-water" },
+    { target: "terrain.storm", guide: ["Read", "Storm"], before: "show-storm" },
     { target: "terrain.parcel", guide: ["Read", "Parcel"], before: "show-parcel" },
     GUIDE,
   ])},

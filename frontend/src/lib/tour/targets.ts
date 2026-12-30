@@ -22,7 +22,7 @@ export const TARGETS = [
   "plots.search", "plots.locate", "plots.shape", "plots.map", "plots.name", "plots.base", "plots.save",
   "plots.labels", "plots.station",
   // Terrain.
-  "terrain.tabs", "terrain.soil", "terrain.sun", "terrain.sunview", "terrain.water", "terrain.run", "terrain.parcel",
+  "terrain.tabs", "terrain.soil", "terrain.sun", "terrain.sunview", "terrain.water", "terrain.storm", "terrain.run", "terrain.parcel",
   // Flora.
   "crops.species", "crops.label", "crops.target", "crops.setout", "crops.base",
   "crops.flower", "crops.height", "crops.blooms", "crops.hardy", "crops.taps", "crops.add",

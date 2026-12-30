@@ -1,14 +1,35 @@
 // Run: node --experimental-strip-types --test src/lib/terrainUi.test.ts
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   FIGURES, figureShown, gradeWord, pageLabel, parcelQuery, plainFault, showElevation, TERRAIN_TABS, toggleSpot,
+  WATER_VIEWS,
 } from "./terrainUi.ts";
 
 describe("terrain tabs", () => {
-  it("are Soil, Sun, Water and Parcel", () => {
-    assert.deepEqual([...TERRAIN_TABS], ["soil", "sun", "water", "parcel"]);
+  it("are Elevation, Soil, Sun, Water and Parcel, Elevation first", () => {
+    assert.deepEqual([...TERRAIN_TABS], ["elevation", "soil", "sun", "water", "parcel"]);
+  });
+
+  it("Water holds the water balance and Storm; Trench is gone", () => {
+    assert.deepEqual([...WATER_VIEWS], ["balance", "storm"]);
+  });
+
+  it("every tab and Water view has its words, and Trench and the coming-later notes have none", async () => {
+    const en = (await import("../i18n/en.ts")).default as Record<string, string>;
+    for (const k of TERRAIN_TABS) assert.ok(en[`views.terrain.tab.${k}`], k);
+    for (const k of WATER_VIEWS) assert.ok(en[`views.terrain.water.${k}`], k);
+    const gone = Object.keys(en).filter((k) => /trench|comingLater|stormLater|runStorm/i.test(k));
+    assert.deepEqual(gone, []);
+  });
+
+  it("the page draws Elevation as its own tab, not inside Water", () => {
+    const page = readFileSync(new URL("../views/Terrain.tsx", import.meta.url), "utf8");
+    assert.match(page, /tab === "elevation" && <ElevationPane /);
+    assert.match(page, /water === "storm" && \(\s*<StormPane /);
+    assert.doesNotMatch(page, /trench|LaterPane/i);
   });
 });
 
