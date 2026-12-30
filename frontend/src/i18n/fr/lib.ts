@@ -940,7 +940,7 @@ const words: Translation = {
   "lib.tour.terrain.water.title": "Eau",
   "lib.tour.terrain.water.says": "Altitude est la vue lidar. Orage et Tranchée viennent plus tard.",
   "lib.tour.terrain.run.title": "Voir le terrain",
-  "lib.tour.terrain.run.says": "Le coût s'affiche avant le calcul. Relevez avant de creuser.",
+  "lib.tour.terrain.run.says": "Relevez avant de creuser.",
   "lib.tour.terrain.parcel.title": "La parcelle",
   "lib.tour.terrain.parcel.says": "Trouvez la parcelle par adresse, identifiant, ou propriétaire et commune, puis prenez-la comme limite.",
 };

@@ -940,7 +940,7 @@ const words: Translation = {
   "lib.tour.terrain.water.title": "पानी",
   "lib.tour.terrain.water.says": "ऊँचाई लिडार दृश्य है। तूफ़ान और खाई बाद में आएँगे।",
   "lib.tour.terrain.run.title": "भूभाग देखो",
-  "lib.tour.terrain.run.says": "चलाने से पहले कीमत दिखती है। खोदने से पहले नापो।",
+  "lib.tour.terrain.run.says": "खोदने से पहले नापो।",
   "lib.tour.terrain.parcel.title": "पार्सल",
   "lib.tour.terrain.parcel.says": "पता, आईडी, या मालिक और कस्बे से पार्सल खोजो, फिर उसे सीमा बनाओ।",
 };

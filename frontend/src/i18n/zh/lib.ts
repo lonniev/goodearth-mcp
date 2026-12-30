@@ -940,7 +940,7 @@ const words: Translation = {
   "lib.tour.terrain.water.title": "水",
   "lib.tour.terrain.water.says": "高程是激光雷达视图。暴雨和沟渠稍后提供。",
   "lib.tour.terrain.run.title": "查看地形",
-  "lib.tour.terrain.run.says": "运行前会显示费用。开挖前先测量。",
+  "lib.tour.terrain.run.says": "开挖前先测量。",
   "lib.tour.terrain.parcel.title": "地块边界",
   "lib.tour.terrain.parcel.says": "按地址、编号，或业主加城镇查找地块，再把它用作边界。",
 };
