@@ -1,10 +1,11 @@
 // Terrain page helpers that do not need a browser: tabs, error wording,
 // elevation display, and the parcel query a lookup sends.
 
-export const TERRAIN_TABS = ["soil", "sun", "water", "parcel"] as const;
+/// Elevation first: the lidar view serves more than water (the owner, 2026-12-30).
+export const TERRAIN_TABS = ["elevation", "soil", "sun", "water", "parcel"] as const;
 export type TerrainTab = (typeof TERRAIN_TABS)[number];
 
-export const WATER_VIEWS = ["elevation", "storm", "trench"] as const;
+export const WATER_VIEWS = ["balance", "storm"] as const;
 export type WaterView = (typeof WATER_VIEWS)[number];
 
 export type TerrainFault = "funding" | "unavailable" | "plain";

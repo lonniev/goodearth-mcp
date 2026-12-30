@@ -19,10 +19,12 @@ export const terrain = (t: Translate): Guide => ({
   using: [
     { emoji: "👀", heading: t("howto.terrain.read"), steps: [
       [t("howto.terrain.read1"), t("howto.terrain.read1Does")],
-      [t("howto.terrain.read2"), t("howto.terrain.read2Does")],
-      [t("howto.terrain.read3"), t("howto.terrain.read3Does")],
       [t("howto.terrain.read4"), t("howto.terrain.read4Does")],
       [t("howto.terrain.read5"), t("howto.terrain.read5Does")],
+      [t("howto.terrain.read2"), t("howto.terrain.read2Does")],
+      [t("howto.terrain.read3"), t("howto.terrain.read3Does")],
+      [t("howto.terrain.read7"), t("howto.terrain.read7Does")],
+      [t("howto.terrain.read8"), t("howto.terrain.read8Does")],
       [t("howto.terrain.read6"), t("howto.terrain.read6Does")],
     ]},
   ],

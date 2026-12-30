@@ -1,11 +1,13 @@
-// Terrain — soil, sun, water and parcel for the plot named in the top bar.
+// Terrain — elevation, soil, sun, water and parcel for the plot named in the top bar.
 //
-// One screen per tab. Longer tables fold into drawers. Elevation is the
-// lidar view; Storm and Trench are marked coming later and do not run.
+// One screen per tab. Longer tables fold into drawers. Elevation is the lidar
+// view, a peer of the others since it serves more than water (the owner,
+// 2026-12-30). Water holds the water balance and Storm, which runs a day's
+// rain over the kept lidar view in the browser.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { QuoteScroller, useTimezone, useTour } from "@tollbooth-dpyc/web/react";
-import { formatDate } from "@tollbooth-dpyc/web";
+import { formatDate, languageLocale } from "@tollbooth-dpyc/web";
 import { MapPin } from "lucide-react";
 import PlotsMap, { type SunControl } from "../components/PlotsMap";
 import Provenance from "../components/Provenance";
@@ -23,7 +25,7 @@ import { useUnits } from "../components/Units";
 import WaterStrip from "../components/WaterStrip";
 import { useT } from "../i18n";
 import {
-  parcelOutline, priceOf, soilTempProjection, terrainView, waterBalance,
+  parcelOutline, soilTempProjection, waterBalance,
   type ParcelCandidate, type ParcelOutlineResult, type SoilProfileResult,
   type SoilWindowResult, type WaterBalanceResult,
 } from "../lib/mcp";
@@ -36,9 +38,12 @@ import {
   TERRAIN_TABS, WATER_VIEWS, type Figure, type TerrainTab, type WaterView,
 } from "../lib/terrainUi";
 import {
-  fromRead, geometryFingerprint, hasTablePage, loadTerrain, LOW_SPOTS_PER_PAGE, LOW_SPOTS_PER_READ,
-  readPageFor, saveTerrain, tablePage, tablePages, withMoreSpots, type SavedTerrain,
-} from "../lib/terrainStore";
+  COVERS, curveNumber, GROUPS, groupOf, latitudeOf, MM_PER_IN, moistureFromRain, MOISTURES, RAIN_PRESETS_IN,
+  RAIN_PRESETS_MM, runStorm, showPonding, showRain, showVolume, withMoisture,
+  type Cover, type Group, type Moisture, type SpotState,
+} from "../lib/stormRunoff";
+import { LOW_SPOTS_PER_PAGE, tablePage, tablePages } from "../lib/terrainStore";
+import { useTerrainRead } from "../lib/useTerrainRead";
 import { clockTime } from "../lib/clock";
 import { meshPoint, spotFraction, usableMesh } from "../lib/terrain3d";
 import { tour } from "../lib/tour/targets";
@@ -100,8 +105,8 @@ export default function Terrain({
 }) {
   const t = useT();
   const u = useUnits();
-  const [tab, setTab] = useState<TerrainTab>("soil");
-  const [water, setWater] = useState<WaterView>("elevation");
+  const [tab, setTab] = useState<TerrainTab>(TERRAIN_TABS[0]);
+  const [water, setWater] = useState<WaterView>(WATER_VIEWS[0]);
   useShare({
     title: t("views.terrain.title"),
     emoji: "⛰️",
@@ -112,9 +117,11 @@ export default function Terrain({
   });
   useTour("terrain", {
     actions: {
+      "show-elevation": () => setTab("elevation"),
       "show-soil": () => setTab("soil"),
       "show-sun": () => setTab("sun"),
-      "show-water": () => { setTab("water"); setWater("elevation"); },
+      "show-water": () => { setTab("water"); setWater("balance"); },
+      "show-storm": () => { setTab("water"); setWater("storm"); },
       "show-parcel": () => setTab("parcel"),
     },
   });
@@ -132,6 +139,7 @@ export default function Terrain({
           </button>
         ))}
       </div>
+      {tab === "elevation" && <ElevationPane region={region} unit={u.unit} onCost={onCost} />}
       {tab === "soil" && <SoilTab region={region} onCost={onCost} />}
       {tab === "sun" && <SunTab region={region} onCost={onCost} />}
       {tab === "water" && (
@@ -247,6 +255,21 @@ function WaterTab({
   unit: "F" | "C"; onCost?: (sats: number) => void;
 }) {
   const t = useT();
+  const [data, setData] = useState<WaterBalanceResult | null>(null);
+  const [at, setAt] = useState<Date | null>(null);
+  const [fault, setFault] = useState<{ kind: string; text: string } | null>(null);
+  const [profile, setProfile] = useState<SoilProfileResult | null>(null);
+  useEffect(() => {
+    let live = true;
+    setData(null); setFault(null); setProfile(null);
+    void waterBalance(region.id).then((r) => {
+      if (!live) return;
+      if (!r.success) { setFault(plainFault(r.error || t("views.terrain.notAvailable"))); return; }
+      setData(r); setAt(new Date());
+    }).catch((e) => { if (live) setFault(plainFault(e)); });
+    void loadSoil(region.id).then((r) => { if (live && r.success) setProfile(r); }).catch(() => {});
+    return () => { live = false; };
+  }, [region.id, t]);
   return (
     <div>
       <div role="tablist" aria-label={t("views.terrain.waterViews")} className="mb-3 flex flex-wrap items-center gap-1.5" {...tour("terrain.water")}>
@@ -256,87 +279,42 @@ function WaterTab({
             {t(`views.terrain.water.${key}`)}
           </button>
         ))}
-        <span className="font-mono text-[0.6875rem] text-ink-soft">{t("views.terrain.comingLater")}</span>
       </div>
-      {water === "elevation" && <ElevationPane region={region} unit={unit} onCost={onCost} />}
-      {water !== "elevation" && <LaterPane kind={water} />}
-      <BalancePane region={region} onCost={onCost} />
+      {water === "balance" && (
+        fault && !data ? <Fault {...fault} />
+          : <BalancePane data={data} at={at} profile={profile} blockId={region.id} onCost={onCost} />
+      )}
+      {water === "storm" && (
+        <StormPane region={region} unit={unit} balance={data} profile={profile} onCost={onCost} />
+      )}
     </div>
   );
 }
 
 function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F" | "C"; onCost?: (sats: number) => void }) {
   const t = useT();
-  const fingerprint = geometryFingerprint(region.region);
-  const [saved, setSaved] = useState<SavedTerrain | null>(() => loadTerrain(region.id, fingerprint));
-  const [busy, setBusy] = useState(false);
-  const [fault, setFault] = useState<{ kind: string; text: string } | null>(null);
+  const { saved, busy, fault, run, turn } = useTerrainRead(region, onCost);
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [figure, setFigure] = useState<Figure | null>(null);
   /// The marked low spot: its index across every kept page, or null.
   const [chosen, setChosen] = useState<number | null>(null);
 
-  // Another plot, or this plot with its boundary redrawn: show what was read
-  // for THAT ground, or nothing.
-  useEffect(() => {
-    setSaved(loadTerrain(region.id, fingerprint));
-    setFault(null); setPage(0); setChosen(null);
-  }, [region.id, fingerprint]);
+  useEffect(() => { setPage(0); setChosen(null); }, [region.id, saved?.fingerprint]);
 
-  /// Count a read that answered toward the session's spend on Account. A view
-  /// shown again from what was kept is not a read and is not counted.
-  const reportCost = () => {
-    if (!onCost) return;
-    priceOf("goodearth_terrain_view")
-      .then((p) => { if (p != null) onCost(p); })
-      .catch(() => { /* the view stands even if its price is unreadable */ });
+  const reread = async () => {
+    if (await run()) { setPage(0); setChosen(null); }
   };
-
-  /// Read the lidar view afresh, from its first low-spot page.
-  const run = async () => {
-    setBusy(true); setFault(null);
-    try {
-      const r = await terrainView(region.id, 0, LOW_SPOTS_PER_READ);
-      if (!r.success) { setFault(plainFault(r.error || t("views.terrain.notAvailable"))); return; }
-      const next = fromRead(fingerprint, r, 0);
-      saveTerrain(region.id, next);
-      reportCost();
-      setSaved(next); setPage(0); setChosen(null);
-    } catch (e) {
-      setFault(plainFault(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  /// Show table page `next`, reading the tool's next low-spot page only when
-  /// what is kept does not already hold it (more than 100 low spots).
-  const turn = async (next: number) => {
-    if (!saved) return;
-    if (hasTablePage(saved, next)) { setPage(next); return; }
-    setBusy(true); setFault(null);
-    try {
-      const want = readPageFor(next);
-      const r = await terrainView(region.id, want, LOW_SPOTS_PER_READ);
-      if (!r.success) { setFault(plainFault(r.error || t("views.terrain.notAvailable"))); return; }
-      const merged = withMoreSpots(saved, r, want);
-      saveTerrain(region.id, merged);
-      reportCost();
-      setSaved(merged); setPage(next);
-    } catch (e) {
-      setFault(plainFault(e));
-    } finally {
-      setBusy(false);
-    }
+  const turnTo = async (next: number) => {
+    if (await turn(next)) setPage(next);
   };
 
   if (!saved) {
-    if (fault) return <Fault {...fault} onRetry={() => void run()} />;
+    if (fault) return <Fault {...fault} onRetry={() => void reread()} />;
     return (
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <button disabled={busy} onClick={() => void run()} {...tour("terrain.run")}
+          <button disabled={busy} onClick={() => void reread()} {...tour("terrain.run")}
             className="min-h-11 rounded-full border-[1.5px] border-ink bg-ink px-4 text-[0.8125rem] font-semibold text-paper disabled:opacity-50">
             {busy ? t("views.terrain.reading") : t("views.terrain.viewTerrain")}
           </button>
@@ -362,14 +340,14 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
         <Chip text={`${layer.source} · ${layer.resolution_m} m`} grade={layer.grade} />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <ReadOn at={new Date(saved.at)} />
-          <button disabled={busy} onClick={() => void run()} {...tour("terrain.run")}
+          <button disabled={busy} onClick={() => void reread()} {...tour("terrain.run")}
             className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem] disabled:opacity-50">
             {busy ? t("views.terrain.reading") : t("views.terrain.refresh")}
           </button>
         </div>
       </div>
       {busy && <TerrainWait />}
-      {fault && <Fault {...fault} onRetry={() => void run()} />}
+      {fault && <Fault {...fault} onRetry={() => void reread()} />}
       <div role="tablist" aria-label={t("views.terrain.figures")} className="flex items-center gap-1.5">
         {FIGURES.map((f) => (
           <button key={f} role="tab" aria-selected={shown === f || (f === "3d" && shown === "load3d")}
@@ -385,7 +363,7 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
       {shown === "load3d" && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rule bg-panel px-4 py-3">
           <p className="text-[0.78125rem] text-ink-soft">{t("views.terrain.needs3d")}</p>
-          <button disabled={busy} onClick={() => void run()}
+          <button disabled={busy} onClick={() => void reread()}
             className="min-h-11 rounded-full border-[1.5px] border-ink bg-ink px-4 text-[0.8125rem] font-semibold text-paper disabled:opacity-50">
             {busy ? t("views.terrain.reading") : t("views.terrain.load3d")}
           </button>
@@ -443,9 +421,9 @@ function ElevationPane({ region, unit, onCost }: { region: SavedRegion; unit: "F
         <p className="mt-1 text-[0.6875rem] text-ink-soft">{t("views.terrain.capacityNote")}</p>
         {pages > 1 && (
           <div className="mt-2 flex justify-end gap-2">
-            <button disabled={busy || page <= 0} onClick={() => void turn(page - 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.prev")}</button>
+            <button disabled={busy || page <= 0} onClick={() => void turnTo(page - 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.prev")}</button>
             <span className="self-center font-mono text-[0.6875rem]">{pageLabel(page, LOW_SPOTS_PER_PAGE, data.low_spots.total)}</span>
-            <button disabled={busy || page + 1 >= pages} onClick={() => void turn(page + 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.next")}</button>
+            <button disabled={busy || page + 1 >= pages} onClick={() => void turnTo(page + 1)} className="min-h-9 rounded-full border border-rule px-3 text-[0.75rem]">{t("views.terrain.next")}</button>
           </div>
         )}
       </details>
@@ -483,53 +461,206 @@ function ReadOn({ at }: { at: Date }) {
   );
 }
 
-function LaterPane({ kind }: { kind: WaterView }) {
-  const t = useT();
-  const coarse = kind === "trench";
+function BalancePane({
+  data, at, profile, blockId, onCost,
+}: {
+  data: WaterBalanceResult | null; at: Date | null; profile: SoilProfileResult | null;
+  blockId: string; onCost?: (sats: number) => void;
+}) {
+  const u = useUnits();
+  if (!data) return <TerrainWait />;
   return (
-    <div className="mb-3 grid gap-2 rounded-md border border-dashed border-honey bg-panel px-3 py-3">
-      <p className="text-[0.78125rem] text-ink-soft">
-        {kind === "storm" ? t("views.terrain.stormLater") : t("views.terrain.trenchLater")}
-      </p>
-      {coarse && (
-        <p className="text-[0.75rem] text-ink-soft">{t("views.terrain.trenchCoarse")}</p>
-      )}
-      <div className="flex justify-end">
-        <button disabled className="min-h-11 rounded-full border border-rule px-4 text-[0.8125rem] text-ink-soft opacity-60">
-          {kind === "storm" ? t("views.terrain.runStorm") : t("views.terrain.runTrench")}
-        </button>
+    <div>
+      <div className="mb-1 flex justify-end">
+        <Provenance tool="goodearth_water_balance" at={at} onCost={onCost} />
+      </div>
+      <div className="rounded-md border border-rule bg-panel px-3 pt-2.5 pb-3">
+        <p className="mb-2.5 text-[0.78125rem] text-ink-soft">{waterLine(data, u.unit)}</p>
+        <WaterStrip data={data} blockId={blockId} holdsMm={profile?.column.awc_root_zone_mm.value ?? null} />
+        <SoilNote data={data} kind="water" />
       </div>
     </div>
   );
 }
 
-function BalancePane({ region, onCost }: { region: SavedRegion; onCost?: (sats: number) => void }) {
-  const t = useT();
-  const u = useUnits();
-  const [data, setData] = useState<WaterBalanceResult | null>(null);
-  const [at, setAt] = useState<Date | null>(null);
-  const [profile, setProfile] = useState<SoilProfileResult | null>(null);
-  useEffect(() => {
-    let live = true;
-    void waterBalance(region.id).then((r) => {
-      if (!live || !r.success) return;
-      setData(r); setAt(new Date());
-    }).catch(() => { if (live) setData(null); });
-    void loadSoil(region.id).then((r) => { if (live && r.success) setProfile(r); }).catch(() => {});
-    return () => { live = false; };
-  }, [region.id]);
-  if (!data) return null;
+const PILL_SM = "min-h-9 shrink-0 rounded-full border px-3 text-[0.75rem] font-medium";
+const PILL_SM_ON = `${PILL_SM} border-ink bg-ink text-paper`;
+const PILL_SM_OFF = `${PILL_SM} border-rule text-ink-soft`;
+
+/** One storm setting: a label and its choices, one of them on. */
+function Choice<T extends string | number>({
+  label, options, value, word, onPick, note, children,
+}: {
+  label: string; options: readonly T[]; value: T | null; word: (v: T) => string;
+  onPick: (v: T) => void; note?: string; children?: React.ReactNode;
+}) {
   return (
-    <div className="mt-3">
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[0.78125rem] font-medium">{t("views.terrain.waterBalance")}</span>
-        <Provenance tool="goodearth_water_balance" at={at} onCost={onCost} />
+    <div className="grid gap-1">
+      <span className="text-[0.6875rem] text-ink-soft">{label}</span>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-1.5">
+        {options.map((o) => (
+          <button key={String(o)} role="radio" aria-checked={value === o} onClick={() => onPick(o)}
+            className={value === o ? PILL_SM_ON : PILL_SM_OFF}>
+            {word(o)}
+          </button>
+        ))}
+        {children}
       </div>
-      <div className="rounded-md border border-rule bg-panel px-3 pt-2.5 pb-3">
-        <p className="mb-2.5 text-[0.78125rem] text-ink-soft">{waterLine(data, u.unit)}</p>
-        <WaterStrip data={data} blockId={region.id} holdsMm={profile?.column.awc_root_zone_mm.value ?? null} />
-        <SoilNote data={data} kind="water" />
+      {note && <span className="text-[0.65625rem] text-ink-soft">{note}</span>}
+    </div>
+  );
+}
+
+const STATE_TONE: Record<SpotState, string> = { holds: "bg-frost", brims: "bg-honey", spills: "bg-clay" };
+
+/**
+ * Storm: a day's rain on this plot, run in the browser on the kept lidar view,
+ * the soil survey's group and the last five days of rain (stormRunoff.ts).
+ */
+function StormPane({
+  region, unit, balance, profile, onCost,
+}: {
+  region: SavedRegion; unit: "F" | "C"; balance: WaterBalanceResult | null;
+  profile: SoilProfileResult | null; onCost?: (sats: number) => void;
+}) {
+  const t = useT();
+  const locale = languageLocale();
+  const { saved, busy, fault, run } = useTerrainRead(region, onCost);
+  const metric = unit === "C";
+  const [rainMm, setRainMm] = useState(() => (metric ? RAIN_PRESETS_MM[1] : RAIN_PRESETS_IN[1] * MM_PER_IN));
+  const [moisture, setMoisture] = useState<Moisture | null>(null);
+  const [cover, setCover] = useState<Cover>("grass");
+  const [group, setGroup] = useState<Group | null>(null);
+  const [chosen, setChosen] = useState<number | null>(null);
+
+  useEffect(() => { setMoisture(null); setGroup(null); setChosen(null); }, [region.id]);
+
+  const before = useMemo(
+    () => (balance ? moistureFromRain(balance.days, balance.today.date, latitudeOf(region.region)) : null),
+    [balance, region.region],
+  );
+  const surveyed = groupOf(profile?.column.hydrologic_group.value);
+  const ground = moisture ?? before?.moisture ?? "normal";
+  const soil = group ?? surveyed ?? "C";
+  const mesh = saved && usableMesh(saved.view.mesh) ? saved.view.mesh : null;
+  const result = useMemo(() => (saved && mesh
+    ? runStorm({
+      mesh, spots: saved.spots, gridCellM: saved.view.cell_m, rainMm,
+      cn: withMoisture(curveNumber(soil, cover), ground),
+    })
+    : null), [saved, mesh, rainMm, soil, cover, ground]);
+
+  if (!saved || !mesh || !result) {
+    if (fault && !busy) return <Fault {...fault} onRetry={() => void run()} />;
+    return (
+      <div className="grid gap-3" {...tour("terrain.storm")}>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rule bg-panel px-4 py-3">
+          <p className="text-[0.78125rem] text-ink-soft">{t("views.terrain.storm.needsElevation")}</p>
+          <button disabled={busy} onClick={() => void run()}
+            className="min-h-11 rounded-full border-[1.5px] border-ink bg-ink px-4 text-[0.8125rem] font-semibold text-paper disabled:opacity-50">
+            {busy ? t("views.terrain.reading") : t("views.terrain.viewTerrain")}
+          </button>
+        </div>
+        {busy && <TerrainWait />}
       </div>
+    );
+  }
+
+  const view = saved.view;
+  const presets: readonly number[] = metric ? RAIN_PRESETS_MM : RAIN_PRESETS_IN.map((p) => p * MM_PER_IN);
+  const shownRain = metric ? rainMm : rainMm / MM_PER_IN;
+  const spilling = result.spots.filter((s) => s.state === "spills").length;
+  const biggest = Math.max(1, ...result.spots.map((s) => saved.spots[s.index].capacity_m3));
+  const fullness = (fill: number) => (fill >= 10 ? ">999%" : `${Math.round(fill * 100)}%`);
+  const choose = (index: number) => setChosen((c) => toggleSpot(c, index));
+  return (
+    <div className="grid gap-3" {...tour("terrain.storm")}>
+      <div className="flex justify-end"><ReadOn at={new Date(saved.at)} /></div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid content-start gap-2.5 rounded-md border border-rule bg-panel px-3 py-3">
+          <Choice label={t("views.terrain.storm.rain")} options={presets} word={(mm) => showRain(mm, unit)}
+            value={presets.find((p) => Math.abs(p - rainMm) < 0.01) ?? null} onPick={setRainMm}>
+            <span className="figure ml-auto text-[0.9375rem] font-semibold">{showRain(rainMm, unit)}</span>
+          </Choice>
+          <input type="range" aria-label={t("views.terrain.storm.rain")}
+            min={metric ? 5 : 0.2} max={metric ? 200 : 8} step={metric ? 5 : 0.1} value={shownRain}
+            onChange={(e) => setRainMm(Number(e.target.value) * (metric ? 1 : MM_PER_IN))}
+            className="w-full accent-[var(--color-frost)]" />
+          <Choice label={t("views.terrain.storm.ground")} options={MOISTURES} value={ground}
+            word={(m) => t(`views.terrain.storm.${m}`)} onPick={setMoisture}
+            note={before ? t("views.terrain.storm.groundFrom", { rain: showRain(before.rainMm, unit) }) : undefined} />
+          <Choice label={t("views.terrain.storm.cover")} options={COVERS} value={cover}
+            word={(c) => t(`views.terrain.storm.${c}`)} onPick={setCover} />
+          <Choice label={t("views.terrain.storm.group")} options={GROUPS} value={soil} word={(g) => g}
+            onPick={setGroup}
+            note={group ? undefined : surveyed ? t("views.terrain.storm.groupFrom") : t("views.terrain.storm.groupAssumed")} />
+        </div>
+        <div className="relative self-start">
+          <img alt={t("views.terrain.storm.map")} src={`data:image/png;base64,${view.hillshade_png}`}
+            className="block w-full rounded-md border border-rule bg-panel" />
+          {result.spots.map((r) => {
+            const at = spotFraction(saved.spots[r.index], view.rows, view.cols);
+            if (!at) return null;
+            const size = 8 + 14 * Math.sqrt(saved.spots[r.index].capacity_m3 / biggest);
+            return (
+              <button key={r.index} aria-label={`${t("views.terrain.lowSpot")} ${r.index + 1}`} data-storm-spot={r.state}
+                onClick={() => choose(r.index)}
+                className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ${STATE_TONE[r.state]} ${chosen === r.index ? "ring-2 ring-ink" : ""}`}
+                style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%`, width: size, height: size }} />
+            );
+          })}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 rounded-md border border-rule bg-panel sm:grid-cols-4">
+        <Fact label={t("views.terrain.storm.runoff")} value={showRain(result.runoffMm, unit)} />
+        <Fact label={t("views.terrain.storm.volume")} value={showVolume(result.runoffM3, unit, locale)} />
+        <Fact label={t("views.terrain.storm.held")} value={showVolume(result.heldM3, unit, locale)} />
+        <Fact label={t("views.terrain.storm.spilling")} value={t("views.terrain.storm.spillingOf", { n: spilling, total: result.spots.length })} />
+      </div>
+      <details className="rounded-md border border-rule bg-panel px-3 py-2">
+        <summary className="min-h-11 cursor-pointer text-[0.78125rem]">{t("views.terrain.lowSpots")}</summary>
+        {result.spots.length === 0 ? (
+          <p className="pb-2 text-[0.78125rem] text-ink-soft">{t("views.terrain.noLowSpots")}</p>
+        ) : (
+          <div className="max-h-72 overflow-y-auto">
+            <table className="w-full text-[0.75rem]">
+              <thead>
+                <tr className="text-ink-soft">
+                  <th className="py-1 text-left font-medium">{t("views.terrain.lowSpot")}</th>
+                  <th className="py-1 text-right font-medium">{t("views.terrain.storm.fill")}</th>
+                  <th className="py-1 text-right font-medium">{t("views.terrain.storm.ponding")}</th>
+                  <th className="py-1 text-right font-medium" />
+                </tr>
+              </thead>
+              <tbody>
+                {result.spots.map((r) => {
+                  const on = chosen === r.index;
+                  return (
+                    <tr key={r.index} aria-selected={on} tabIndex={0} onClick={() => choose(r.index)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(r.index); } }}
+                      className={`cursor-pointer border-t border-band ${on ? "bg-band font-semibold" : ""}`}>
+                      <td className="py-1">{r.index + 1}</td>
+                      <td className="py-1 text-right font-mono">{fullness(r.fill)}</td>
+                      <td className="py-1 text-right font-mono">{showPonding(r.pondingM, unit)}</td>
+                      <td className="py-1 text-right">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className={`h-2 w-2 rounded-full ${STATE_TONE[r.state]}`} />
+                          {t(`views.terrain.storm.${r.state}`)}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </details>
+      <p className="text-[0.75rem] text-ink-soft">
+        {t("views.terrain.storm.method", { cn: Math.round(result.cn) })}
+        {saved.spots.length < view.low_spots.total && ` ${t("views.terrain.storm.largest", { n: saved.spots.length, total: view.low_spots.total })}`}
+      </p>
+      <p className="text-[0.75rem] text-ink-soft">{t("views.terrain.storm.caveat")}</p>
     </div>
   );
 }
