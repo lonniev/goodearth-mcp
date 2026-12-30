@@ -3,7 +3,7 @@
 // across its width — over the map it hid a third of the ground it coloured.
 
 import { QuoteScroller } from "@tollbooth-dpyc/web/react";
-import { AGRARIAN_QUOTES, AGRARIAN_SOURCE, quoteStyles } from "../lib/quotes";
+import { quoteStyles, TERRAIN_QUOTES } from "../lib/quotes";
 import { MONTHS } from "../lib/companions";
 import { bareSpan, css, KWH_RAMP, SUN_STOPS, type SunView } from "../lib/sunGrid";
 import { tour } from "../lib/tour/targets";
@@ -38,7 +38,7 @@ export default function SunPanel({
       {error ? (
         <p className="text-[0.75rem] text-clay">{error}</p>
       ) : loading ? (
-        <QuoteScroller quotes={AGRARIAN_QUOTES} source={AGRARIAN_SOURCE} heading={t("ui.sunPanel.casting")} intervalMs={6500} classNames={quoteStyles} />
+        <QuoteScroller quotes={TERRAIN_QUOTES} heading={t("ui.sunPanel.casting")} intervalMs={6500} classNames={quoteStyles} />
       ) : (
         // One row on a tablet, wrapping to two or three on a phone: the
         // view, then the month (or the panel), the leaf, and the key last.

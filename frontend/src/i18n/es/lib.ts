@@ -374,6 +374,14 @@ const words: Translation = {
   "lib.quotes.naturalist.8": "Quienes contemplan la belleza de la tierra encuentran reservas de fuerza que durarán mientras dure la vida.",
   "lib.quotes.naturalist.9": "Hay quienes pueden vivir sin las cosas silvestres, y quienes no.",
 
+  "lib.quotes.terrain.1": "Durante muchos años fui inspector autonombrado de las tormentas de nieve y de lluvia, y cumplí fielmente mi deber; agrimensor, si no de caminos, sí de senderos del bosque y de todas las rutas a campo traviesa, manteniéndolos abiertos, y los barrancos con puentes y transitables en toda estación, allí donde el paso del público había dado testimonio de su utilidad.",
+  "lib.quotes.terrain.2": "Así he examinado el campo por todos lados, hasta una docena de millas de donde vivo.",
+  "lib.quotes.terrain.3": "Dondequiera que me sentara, allí podría vivir, y el paisaje irradiaba desde mí en consecuencia.",
+  "lib.quotes.terrain.4": "Por allí miré entre y por encima de las cercanas colinas verdes hacia otras lejanas y más altas en el horizonte, teñidas de azul.",
+  "lib.quotes.terrain.5": "Hay, de hecho, una especie de armonía discernible entre las posibilidades del paisaje dentro de un círculo de diez millas de radio, o los límites de un paseo de tarde, y los setenta años de la vida humana.",
+  "lib.quotes.terrain.6": "Mantuve mi puesto dominante en el cielo durante dos horas, contemplando los gloriosos paisajes extendidos como un mapa alrededor del inmenso horizonte, y trazando los contornos de las antiguas coladas de lava que se adentraban en las llanuras circundantes, y los caminos de glaciares desaparecidos de los que Shasta había sido el centro.",
+  "lib.quotes.terrain.7": "La parroquia en que vivo es un terreno muy abrupto y desigual, lleno de colinas y bosques, y por tanto lleno de aves.",
+
   "lib.storm.level.unsettled": "Inestable",
   "lib.storm.level.likely": "Tormenta probable",
   "lib.storm.level.severe": "Señal de tormenta severa",

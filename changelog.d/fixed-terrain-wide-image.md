@@ -1,0 +1,1 @@
+- Terrain elevation: a block whose lidar grid is wider than the image limit now returns its hillshade and contours instead of failing with "invalid data shape, strides, or dtype".
