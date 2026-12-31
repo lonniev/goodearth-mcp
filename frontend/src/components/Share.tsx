@@ -12,20 +12,25 @@
 // each time it published, and a view that rebuilt its sheet on render would
 // then publish again — a loop with a frame in it.
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { sheetJSON, sheetText, type Sheet } from "../lib/exports";
 import { tour } from "../lib/tour/targets";
 import { Glyph, ICON } from "./ui";
 import { tr, useT } from "../i18n";
 
 const Read = createContext<Sheet | null>(null);
+/// Where this page is, as a permalink; `ownerOnly` when it names a plot.
+const Link = createContext<{ link?: string; ownerOnly?: boolean }>({});
 const Set_ = createContext<(s: Sheet | null) => void>(() => {});
 
-export function ShareProvider({ children }: { children: ReactNode }) {
+export function ShareProvider({ children, link, ownerOnly }: {
+  children: ReactNode; link?: string; ownerOnly?: boolean;
+}) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const at = useMemo(() => ({ link, ownerOnly }), [link, ownerOnly]);
   return (
     <Set_.Provider value={setSheet}>
-      <Read.Provider value={sheet}>{children}</Read.Provider>
+      <Read.Provider value={sheet}><Link.Provider value={at}>{children}</Link.Provider></Read.Provider>
     </Set_.Provider>
   );
 }
@@ -72,8 +77,9 @@ export async function toClipboard(text: string, what: string): Promise<boolean> 
 
 function ShareSheet({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
-  const [done, setDone] = useState<"text" | "json" | null>(null);
+  const [done, setDone] = useState<"text" | "json" | "link" | null>(null);
   const t = useT();
+  const { link, ownerOnly } = useContext(Link);
 
   useEffect(() => { box.current?.focus(); }, []);
   useEffect(() => {
@@ -82,8 +88,10 @@ function ShareSheet({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
 
-  async function copy(kind: "text" | "json") {
-    const ok = kind === "json"
+  async function copy(kind: "text" | "json" | "link") {
+    const ok = kind === "link"
+      ? await toClipboard(link ?? "", t("ui.share.whatLink", { title: sheet.title }))
+      : kind === "json"
       ? await toClipboard(sheetJSON(sheet), t("ui.share.whatJson", { title: sheet.title }))
       : await toClipboard(sheetText(sheet), t("ui.share.whatTable", { title: sheet.title }));
     if (!ok) return;
@@ -93,7 +101,7 @@ function ShareSheet({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
 
   // A function, not a component: a component declared in render remounts
   // each time, which would drop the tick mid-way.
-  const copyButton = (kind: "text" | "json", path: string, label: string) => (
+  const copyButton = (kind: "text" | "json" | "link", path: string, label: string) => (
     <button onClick={() => void copy(kind)} title={label} aria-label={label}
       className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded border border-rule text-ink-soft active:bg-band">
       {done === kind
@@ -122,11 +130,16 @@ function ShareSheet({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
             <div className="eyebrow">{sheet.eyebrow}</div>
             <h2 className="figure text-[1.25rem] font-semibold leading-tight">{sheet.title}</h2>
           </div>
+          {link && copyButton("link", ICON.link, t("ui.share.copyLink"))}
           {copyButton("json", ICON.braces, t("ui.share.copyJson"))}
           {copyButton("text", ICON.copy, t("ui.share.copyTable"))}
           <button onClick={onClose} aria-label={t("ui.share.close")}
             className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-[1.125rem] text-ink-soft active:text-ink">×</button>
         </div>
+
+        {link && ownerOnly && (
+          <p className="mt-2 text-[0.75rem] text-ink-soft">{t("ui.share.ownerOnly")}</p>
+        )}
 
         {/* The preview is the table, as the copy will read. On a phone a
             table with a prose column at the far right is a screen of empty

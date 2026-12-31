@@ -86,12 +86,12 @@ export default function PlotsMap({ plots, activeId, onPick, sun, focus = 0, hidd
 
   // Measure first: the container may not have its size yet, and fitting
   // a zero-sized map leaves the farm a speck.
-  const fit = useCallback((bounds: L.LatLngBounds, maxZoom: number) => {
+  const fit = useCallback((bounds: L.LatLngBounds, maxZoom: number, animate = true) => {
     const m = map.current;
     if (!m || !bounds.isValid()) return;
     m.invalidateSize();
     programmatic.current = true;
-    m.fitBounds(bounds, { padding: [30, 30], maxZoom });
+    m.fitBounds(bounds, { padding: [30, 30], maxZoom, ...(animate ? {} : { animate: false }) });
     // A fit that changes nothing fires no moveend; do not let it swallow the
     // grower's next move.
     window.setTimeout(() => { programmatic.current = false; }, 600);
@@ -154,7 +154,9 @@ export default function PlotsMap({ plots, activeId, onPick, sun, focus = 0, hidd
     }
     if (framed.current !== ids && shapes.length) {
       framed.current = ids;
-      fit(g.getBounds(), 17);
+      // At once, not animated: Leaflet ignores a zoom asked for during another,
+      // and a permalink asks for its plot's frame in this same moment.
+      fit(g.getBounds(), 17, false);
     }
   }, [shapes, ids, activeId, plots, fit, labels]);
 

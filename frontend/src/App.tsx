@@ -7,13 +7,14 @@
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import AppShell, { type ViewKey } from "./components/AppShell";
-import { DEFAULT_VIEW, GUEST_VIEW, onRouteChange, viewFromHash, writeView } from "./lib/route";
+import { DEFAULT_VIEW, GUEST_VIEW, onRouteChange, permalink, readsPlot, routeFromHash, writeView } from "./lib/route";
 import { isPublic } from "./lib/views";
 import Hive, { hiveMood } from "./components/Hive";
 import Bees from "./components/Bees";
 import { DebugPanel, NpubGate, QuoteScroller } from "@tollbooth-dpyc/web/react";
 import { themeOf } from "./lib/prefs";
 import { usePrefs } from "./lib/usePrefs";
+import LinkMiss from "./components/LinkMiss";
 import FirstRun from "./components/FirstRun";
 import GuestShell from "./components/GuestShell";
 import { UnitProvider } from "./components/Units";
@@ -27,7 +28,7 @@ import {
 } from "@tollbooth-dpyc/web";
 import { blockList, type BlockRow, type FrostWindowResult } from "./lib/mcp";
 import {
-  EXAMPLE_REGION, getActiveRegionId, hydrate, latOf, listRegions, setActiveRegionId,
+  EXAMPLE_ID, EXAMPLE_REGION, getActiveRegionId, hydrate, latOf, listRegions, setActiveRegionId,
   type SavedRegion,
 } from "./lib/regions";
 import { migrateToBlocks } from "./lib/migrateBlocks";
@@ -127,8 +128,13 @@ export default function App() {
   // gate and then there. It is the empty hash that differs: the bare domain
   // means "show me what this is" to a visitor and "my farm" to a grower.
   const [view, setView] = useState<ViewKey>(
-    () => viewFromHash(window.location.hash) ?? (isLoggedIn() ? DEFAULT_VIEW : GUEST_VIEW),
+    () => routeFromHash(window.location.hash).view ?? (isLoggedIn() ? DEFAULT_VIEW : GUEST_VIEW),
   );
+  /// The plot a permalink asked for, held until the record can answer for it —
+  /// through the sign-in gate, and through a switch of npub.
+  const [wanted, setWanted] = useState(() => routeFromHash(window.location.hash).block);
+  /// The plot My Plots should frame on its map, once.
+  const [frameId, setFrameId] = useState<string | null>(null);
   const [avatar, setAvatar] = useState(() => avatarFor(getStoredNpub()));
   const [displayName, setDisplayName] = useState("");
   const [spent, setSpent] = useState(0);
@@ -154,7 +160,7 @@ export default function App() {
   // Keep the URL and the state pointing at each other: this writes the hash
   // when a tab is picked, and follows it when the reader uses back, forward,
   // or opens a link.
-  useEffect(() => { writeView(view); }, [view]);
+  useEffect(() => { writeView(view, wanted); }, [view, wanted]);
 
   // One attribute on the root, and every token follows — including inside the
   // SVG charts, which read the same custom properties the buttons do. Set here
@@ -171,7 +177,8 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", paper);
     try { localStorage.setItem(PAPER_KEY, paper); } catch { /* private mode: next load starts on the default */ }
   }, [prefs, region]);
-  useEffect(() => onRouteChange(setView, signedIn ? DEFAULT_VIEW : GUEST_VIEW), [signedIn]);
+  useEffect(() => onRouteChange((v, block) => { setView(v); setWanted(block); },
+    signedIn ? DEFAULT_VIEW : GUEST_VIEW), [signedIn]);
 
   // A paid call can bounce for an expired proof from anywhere; the gate
   // re-arms rather than stranding the grower on a page that will not load.
@@ -236,7 +243,8 @@ export default function App() {
   // moment later, so this is a content update rather than a loading gate —
   // no spinner, and no route that waits.
   useEffect(() => {
-    if (!signedIn) return;
+    // The next npub's blocks have not arrived just because the last one's did.
+    if (!signedIn) { setBlocksSynced(false); return; }
     let live = true;
     void (async () => {
       await migrateToBlocks();
@@ -273,7 +281,31 @@ export default function App() {
   const pickRegion = useCallback((r: SavedRegion) => {
     setActiveRegionId(r.id);
     setRegion(r);
+    // A plot chosen by hand outranks the one a link asked for.
+    setWanted(null);
   }, []);
+
+  // Open the plot a permalink named. The cache answers at once when it can;
+  // only the record may say the plot is not there, so the request is kept
+  // until the record has arrived.
+  useEffect(() => {
+    if (!signedIn || !wanted) return;
+    const found = listRegions().find((r) => r.id === wanted);
+    if (!found) return;
+    setActiveRegionId(found.id);
+    setRegion(found);
+    if (!blocksSynced) return;
+    if (view === "plots") setFrameId(found.id);
+    setWanted(null);
+  }, [signedIn, wanted, blocksSynced, view]);
+
+  /// Asked for, and not among this npub's plots. Said rather than hidden: the
+  /// alternative is another plot's numbers under a link that named this one.
+  const linkMissed = signedIn && blocksSynced && !!wanted
+    && !listRegions().some((r) => r.id === wanted);
+
+  const here = window.location.origin + window.location.pathname;
+  const link = permalink(here, view, region.id === EXAMPLE_ID ? null : region.id);
 
   const onCost = useCallback((sats: number) => {
     if (sats > 0) setSpent((s) => s + sats);
@@ -302,7 +334,7 @@ export default function App() {
     }
     return (
       <TourProvider tours={TOURS}>
-      <ShareProvider>
+      <ShareProvider link={permalink(here, view)}>
       <GuestShell view={view} onView={setView} onSignIn={() => setAsking(true)}>
       <Suspense fallback={pageLoading}>
         {view === "welcome" && <Welcome onView={setView} onSignIn={() => setAsking(true)} />}
@@ -344,7 +376,7 @@ export default function App() {
       <TourProvider tours={TOURS}>
       {/* Around the shell, not inside it: a page publishes what it has to
           give and the top bar's share button reads it. */}
-      <ShareProvider>
+      <ShareProvider link={link} ownerOnly={readsPlot(view)}>
       <AppShell
         view={view}
         onView={setView}
@@ -356,6 +388,10 @@ export default function App() {
         conditions={conditions(frost, prefs.units)}
         hive={prefs.bees ? <Hive mood={hiveMood(todayHigh(frost), frostWatchLive(frost))} /> : undefined}
       >
+      {linkMissed && (
+        <LinkMiss onDismiss={() => setWanted(null)}
+          onSwitch={() => { logOut(); setAsking(true); setSignedIn(false); }} />
+      )}
       <Suspense fallback={pageLoading}>
         {view === "ledger" && (
           // A patron with no ground of their own is asked for some. The
@@ -386,6 +422,7 @@ export default function App() {
         {view === "reports" && <FieldReports region={region} onCost={onCost} />}
         {view === "plots" && (
           <Plots active={region} onPick={pickRegion} synced={blocksSynced}
+            frameId={frameId} onFrameDone={() => setFrameId(null)}
             onSaved={(r) => { pickRegion(r); setView("ledger"); }} />
         )}
         {view === "terrain" && (
