@@ -58,7 +58,7 @@ function describe(r: SavedRegion, u: ReturnType<typeof useUnits>, t: Translate):
 }
 
 export default function Plots({
-  active, onPick, onSaved, synced = true,
+  active, onPick, onSaved, synced = true, frameId = null, onFrameDone,
 }: {
   active: SavedRegion;
   onPick: (r: SavedRegion) => void;
@@ -67,6 +67,9 @@ export default function Plots({
   /// is this device's cache, which is right often enough to show immediately
   /// and honest enough to caption.
   synced?: boolean;
+  /// A plot a permalink opened, to be shown and framed on the map once.
+  frameId?: string | null;
+  onFrameDone?: () => void;
 }) {
   const u = useUnits();
   const t = useT();
@@ -95,6 +98,17 @@ export default function Plots({
   /// snapshot taken at mount is what let this list go on showing ground the
   /// grower had just replaced.
   useEffect(() => { setRegions(listRegions()); }, [synced, active.id]);
+
+  // A link to a plot hidden on this device still has to show it.
+  useEffect(() => {
+    if (!frameId) return;
+    if (frameId === active.id) {
+      setHiddenIds((ids) => (ids.includes(frameId) ? writeHidden(show(ids, frameId)) : ids));
+      setFocus((n) => n + 1);
+    }
+    onFrameDone?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameId, active.id]);
 
   /// The block a confirm is open for. Retiring ground is the one act on this
   /// site whose blast radius is bigger than the thing tapped — it takes every
