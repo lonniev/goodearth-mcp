@@ -67,6 +67,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
+from urllib.parse import quote
 
 from goodearth_mcp import calibration, crops
 from goodearth_mcp.companions import validate_look
@@ -109,6 +110,10 @@ MAX_SEARCH_LEN = 200
 #: migrating grower keeps the ids their tasks already point at, and shape-checked
 #: so the format cannot become a way to choose arbitrary primary keys.
 LEGACY_ID = re.compile(r"^(pin|poly|map)-[0-9a-z]{1,16}$")
+
+#: The web app these blocks are drawn in.
+SITE_HOST = "goodearth.tollbooth-dpyc.com"
+SITE = f"https://{SITE_HOST}"
 
 #: The worked example the app shows before a grower has drawn anything. It is
 #: synthesised client-side and never persisted, so it has no row — but every
@@ -751,6 +756,16 @@ def _sample_count(geometry: Any) -> int | None:
         return None
 
 
+def permalink(block_id: str) -> str:
+    """The web app's page for this plot, to store in another site or record.
+
+    It opens after sign-in and only for the npub the plot belongs to: the id is
+    looked up under the reader's npub, so the link grants nothing. The site's
+    `frontend/src/lib/route.ts` reads this shape; the two change together.
+    """
+    return f"{SITE}/#/plots?block={quote(block_id, safe='')}"
+
+
 def _hydrate(row: dict[str, Any], npub: str) -> dict[str, Any]:
     bid = row.get("block_id") or ""
     geometry = _open(row.get("geometry_enc"), npub, bid, default={}) or {}
@@ -766,6 +781,8 @@ def _hydrate(row: dict[str, Any], npub: str) -> dict[str, Any]:
         "area_m2": round(row["area_ha"] * 10_000, 1) if row.get("area_ha") is not None else None,
         "sample_count": _sample_count(geometry),
         "retired": bool(row.get("retired_at")),
+        # The site opens saved ground only, so a retired block has no page.
+        "permalink": None if row.get("retired_at") else permalink(bid),
         "created_at": row.get("created_at"),
         "updated_at": row.get("updated_at"),
     }

@@ -12,25 +12,22 @@
 // each time it published, and a view that rebuilt its sheet on render would
 // then publish again — a loop with a frame in it.
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { sheetJSON, sheetText, type Sheet } from "../lib/exports";
 import { tour } from "../lib/tour/targets";
 import { Glyph, ICON } from "./ui";
 import { tr, useT } from "../i18n";
 
 const Read = createContext<Sheet | null>(null);
-/// Where this page is, as a permalink; `ownerOnly` when it names a plot.
-const Link = createContext<{ link?: string; ownerOnly?: boolean }>({});
+/// Where this page is, as a permalink.
+const Link = createContext<string | undefined>(undefined);
 const Set_ = createContext<(s: Sheet | null) => void>(() => {});
 
-export function ShareProvider({ children, link, ownerOnly }: {
-  children: ReactNode; link?: string; ownerOnly?: boolean;
-}) {
+export function ShareProvider({ children, link }: { children: ReactNode; link?: string }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const at = useMemo(() => ({ link, ownerOnly }), [link, ownerOnly]);
   return (
     <Set_.Provider value={setSheet}>
-      <Read.Provider value={sheet}><Link.Provider value={at}>{children}</Link.Provider></Read.Provider>
+      <Read.Provider value={sheet}><Link.Provider value={link}>{children}</Link.Provider></Read.Provider>
     </Set_.Provider>
   );
 }
@@ -79,7 +76,7 @@ function ShareSheet({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [done, setDone] = useState<"text" | "json" | "link" | null>(null);
   const t = useT();
-  const { link, ownerOnly } = useContext(Link);
+  const link = useContext(Link);
 
   useEffect(() => { box.current?.focus(); }, []);
   useEffect(() => {
@@ -136,10 +133,6 @@ function ShareSheet({ sheet, onClose }: { sheet: Sheet; onClose: () => void }) {
           <button onClick={onClose} aria-label={t("ui.share.close")}
             className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-[1.125rem] text-ink-soft active:text-ink">×</button>
         </div>
-
-        {link && ownerOnly && (
-          <p className="mt-2 text-[0.75rem] text-ink-soft">{t("ui.share.ownerOnly")}</p>
-        )}
 
         {/* The preview is the table, as the copy will read. On a phone a
             table with a prose column at the far right is a screen of empty

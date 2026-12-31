@@ -512,7 +512,7 @@ const words = {
   "ui.share.nothing": "Nothing on this page yet.",
   "ui.share.copyLink": "Copy a link to this page",
   "ui.share.whatLink": "the link to {{title}}",
-  "ui.share.ownerOnly": "The link asks for your npub and opens this page only for you.",
+  "ui.plotEditor.copyLink": "Copy a link to {{name}}",
   "ui.linkMiss.notYours": "The plot in this link is not one of this npub's plots.",
   "ui.linkMiss.switch": "Sign in with another npub",
   // Diagram — screen-reader text; stage names are joined with ui.diagram.then (keep its leading comma and spaces)

@@ -44,6 +44,7 @@ export const plots = (t: Translate): Guide => ({
     ]},
     { emoji: "✏️", heading: t("howto.plots.change"), steps: [
       [t("howto.plots.change1"), t("howto.plots.change1Does")],
+      [t("howto.plots.change3"), t("howto.plots.change3Does")],
       [t("howto.plots.change2"), t("howto.plots.change2Does")],
     ]},
     { emoji: "🗑️", heading: t("howto.plots.remove"), steps: [

@@ -18,7 +18,7 @@ export const TARGETS = [
   "ledger.chips", "ledger.heat", "ledger.spread", "ledger.ahead", "ledger.frost", "ledger.cold", "ledger.storm", "ledger.ground", "ledger.events", "ledger.weather",
   "ledger.chart", "ledger.marker", "ledger.trends", "ledger.doors",
   // My Plots.
-  "plots.add", "plots.import", "plots.groups", "plots.chips", "plots.rename", "plots.share", "plots.forget",
+  "plots.add", "plots.import", "plots.groups", "plots.chips", "plots.rename", "plots.link", "plots.share", "plots.forget",
   "plots.search", "plots.locate", "plots.shape", "plots.map", "plots.name", "plots.base", "plots.save",
   "plots.labels", "plots.station",
   // Terrain.

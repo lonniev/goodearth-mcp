@@ -135,8 +135,8 @@ logger = logging.getLogger(__name__)
 # calendar is a presentation concern and this is a tool service; the site also
 # gives subscribers a URL with the farm's name on it rather than the
 # infrastructure's.
-SITE_HOST = "goodearth.tollbooth-dpyc.com"
-SITE = f"https://{SITE_HOST}"
+SITE_HOST = block_store.SITE_HOST
+SITE = block_store.SITE
 
 mcp = FastMCP(
     "goodearth-mcp",
@@ -2599,6 +2599,9 @@ async def block_save(
     Blocks may overlap or nest. A grower who saves the whole farm and then the
     meadow inside it has asked two questions about two pieces of ground, and
     both are right; the overlap is not a drawing error to correct.
+
+    Each saved block carries `permalink`, the web page for that one plot. Store
+    it wherever the plot is referred to; it opens only for this npub.
     """
     if blocks is not None:
         return await _save_many_blocks(npub, blocks, single_given=bool(
@@ -2730,6 +2733,9 @@ async def block_list(
 
     Each block names its `groups`. A group path like 'North Farm / Orchard'
     sits inside 'North Farm'; `group` lists one group with everything inside it.
+
+    Each block's `permalink` is its page in the web app, to store in another
+    system's record. It opens after sign-in, and only for this npub.
     """
     if group:
         group = block_store.clean_group_path(group)
@@ -4060,7 +4066,8 @@ async def parcel_outline(
     Covers Vermont (SPAN joined to the grand list, plus property transfers),
     New Hampshire, Massachusetts, Maine, Connecticut, New York, North Carolina,
     Florida, Wisconsin and Washington, with the Census geocoder for addresses.
-    Saving a candidate as the block boundary is a separate block_save.
+    Saving a candidate as the block boundary is a separate block_save, whose
+    answer carries the plot's `permalink`.
 
     A lookup that finds no match is a completed lookup and is charged. A source
     outage raises and the fare is refunded. Where no free source covers the
