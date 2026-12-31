@@ -439,8 +439,10 @@ const words = {
   "howto.plots.change": "Change",
   "howto.plots.change1": "The pencil",
   "howto.plots.change1Does": "Renames the plot being worked and sets the other names it answers to. An alias is only needed for a name that shares no words with the saved one — \"North Farm\" already finds \"North Farm (east parcel)\".",
-  "howto.plots.change2": "Share",
+  "howto.plots.change2": "Export",
   "howto.plots.change2Does": "Packs the plot and this season's record into a farm bundle and hands it to the share sheet, or downloads it. On some devices the sheet wants a second tap; the card says so.",
+  "howto.plots.change3": "The chain",
+  "howto.plots.change3Does": "In the pencil's form. Copies a link to this one plot, to keep in another site's page or property. It opens after sign-in, and only for the npub the plot belongs to. Renaming the plot keeps the link; forgetting it ends it. An agent finds the same link as permalink on every block it lists or saves.",
   "howto.plots.remove": "Remove",
   "howto.plots.remove1": "The bin",
   "howto.plots.remove1Does": "Forgets the plot being worked, after asking. It is the one act on this site whose reach is bigger than the thing tapped — every crop, pest, watch and report recorded on it leaves every view at once — which is why it asks where a row does not. Nothing is deleted: saving the plot again brings it all back.",
@@ -1016,7 +1018,7 @@ const words = {
   // {{also}} is empty or the "also" phrase above; {{base}} a temperature with its unit
   "views.plots.describe.line": "{{name}}{{also}} · {{shape}} · {{size}} · base {{base}}",
   // {{name}} is the plot's name
-  "views.plots.bundle.ready": "{{name}} is ready. Tap Share again to send it.",
+  "views.plots.bundle.ready": "{{name}} is ready. Tap Export again to send it.",
   // {{file}} is a file name
   "views.plots.bundle.downloaded": "Saved {{file}} to your downloads. Send it to whoever should have it.",
   "views.plots.bundle.preparing": "Preparing {{name}}…",
@@ -1044,9 +1046,9 @@ const words = {
   "views.plots.chip.work": "Work {{name}}",
   "views.plots.unmeasured": "unmeasured",
   "views.plots.rename": "Rename {{name}}",
-  "views.plots.shareReady": "Share ready",
-  "views.plots.share": "Share {{name}}",
-  "views.plots.shareTitle": "Share this plot as a farm bundle",
+  "views.plots.shareReady": "Export ready",
+  "views.plots.share": "Export {{name}}",
+  "views.plots.shareTitle": "Export this plot as a farm bundle",
   "views.plots.forget": "Forget {{name}}",
   "views.plots.hide": "Hide",
   "views.plots.forgetShort": "Forget",

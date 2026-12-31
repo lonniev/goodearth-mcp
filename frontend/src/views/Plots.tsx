@@ -76,13 +76,17 @@ export default function Plots({
   const [regions, setRegions] = useState<SavedRegion[]>(() => listRegions());
   /// The plots as one table, for the share button in the top bar.
   useShare(useMemo(() => plotsSheet(regions, u.unit), [regions, u.unit]));
-  useTour("plots", { actions: { "open-add-form": () => setAdding(true) } });
+  useTour("plots", { actions: {
+    "open-add-form": () => setAdding(true),
+    "open-editor": () => { if (synced && active.id !== EXAMPLE_ID) setEditing(active.id); },
+  } });
   /// The finder, the form and the drawing map are shown on request: a new
   /// plot is a once-a-season act, and open all the time they took half the
   /// page from the plots already saved. Open at once for a grower with none.
   const [adding, setAdding] = useState(() => listRegions().every((r) => r.id === EXAMPLE_ID));
   /// Each tap on the active chip is one request to frame its plot on the map.
   const [focus, setFocus] = useState(0);
+  const mapRef = useRef<HTMLDivElement>(null);
   /// Plots hidden from the map on this device, and the plot the map is
   /// framed on. A tap on a framed plot's chip asks what to do with it.
   const [hiddenIds, setHiddenIds] = useState<string[]>(readHidden);
@@ -105,6 +109,8 @@ export default function Plots({
     if (frameId === active.id) {
       setHiddenIds((ids) => (ids.includes(frameId) ? writeHidden(show(ids, frameId)) : ids));
       setFocus((n) => n + 1);
+      // The folders above the map can fill the screen; the plot is what was asked for.
+      mapRef.current?.scrollIntoView({ block: "center" });
     }
     onFrameDone?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -419,19 +425,6 @@ export default function Plots({
                 <IconButton path={ICON.edit} label={t("views.plots.rename", { name: active.name })} tone="quiet" hideLabel tour="plots.rename"
                   onClick={() => setEditing(active.id)} />
               )}
-              {/* The plot and this season's plantings, pests and wildlife,
-                  as a file another patron can import. A second tap is asked
-                  for only when the share sheet refused the first. */}
-              {synced && editing !== active.id && (
-                waiting?.id === active.id ? (
-                  <IconButton path={ICON.share} label={t("views.plots.shareReady")} title={t("views.plots.share", { name: active.name })}
-                    onClick={() => void share(active)} />
-                ) : (
-                  <IconButton path={ICON.share} label={t("views.plots.share", { name: active.name })} tone="quiet" hideLabel tour="plots.share"
-                    title={t("views.plots.shareTitle")} disabled={packing === active.id}
-                    onClick={() => void share(active)} />
-                )
-              )}
               <IconButton path={ICON.delete} label={t("views.plots.forget", { name: active.name })} tone="quiet" hideLabel tour="plots.forget"
                 onClick={() => { setConfirming(active); setErr(""); }} />
             </div>
@@ -455,7 +448,19 @@ export default function Plots({
       )}
       {editing === active.id && (
         <div className="mt-2 rounded-md border border-rule bg-panel p-3.5">
-          <PlotEditor plot={active} onDone={(saved) => {
+          <PlotEditor plot={active} tools={
+            // The plot and this season's record, as a file another patron can
+            // import. A second tap is asked for only when the share sheet
+            // refused the first.
+            waiting?.id === active.id ? (
+              <IconButton path={ICON.download} label={t("views.plots.shareReady")} title={t("views.plots.share", { name: active.name })}
+                onClick={() => void share(active)} />
+            ) : (
+              <IconButton path={ICON.download} label={t("views.plots.share", { name: active.name })} tone="quiet" hideLabel tour="plots.share"
+                title={t("views.plots.shareTitle")} disabled={packing === active.id}
+                onClick={() => void share(active)} />
+            )
+          } onDone={(saved) => {
             setEditing(null);
             if (!saved) return;
             setRegions(listRegions());
@@ -471,7 +476,7 @@ export default function Plots({
       {/* ── All of it, on one map ──────────────────────────────────────── */}
       {/* Finding ground, not drawing it: tap a plot to work it. The drawing
           map stays its own, further down, so a tap here never adds a corner. */}
-      <div className="mt-2.5">
+      <div ref={mapRef} className="mt-2.5">
         <PlotsMap plots={regions} activeId={active.id} onPick={onPick}
           focus={focus} hidden={hiddenNow} onFramed={setFramedId} />
       </div>

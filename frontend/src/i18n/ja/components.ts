@@ -421,7 +421,7 @@ const words: Translation = {
   "ui.share.nothing": "このページにはまだ何もありません。",
   "ui.share.copyLink": "このページへのリンクをコピー",
   "ui.share.whatLink": "{{title}} へのリンク",
-  "ui.share.ownerOnly": "このリンクは npub での確認を求め、あなただけにこのページを開きます。",
+  "ui.plotEditor.copyLink": "{{name}} へのリンクをコピー",
   "ui.linkMiss.notYours": "このリンクの区画は、この npub の区画にはありません。",
   "ui.linkMiss.switch": "別の npub でサインイン",
   "ui.diagram.then": "、次に ",

@@ -425,7 +425,7 @@ const words: Translation = {
   "ui.share.nothing": "Todavía no hay nada en esta página.",
   "ui.share.copyLink": "Copiar un enlace a esta página",
   "ui.share.whatLink": "el enlace a {{title}}",
-  "ui.share.ownerOnly": "El enlace pide tu npub y abre esta página solo para ti.",
+  "ui.plotEditor.copyLink": "Copiar un enlace a {{name}}",
   "ui.linkMiss.notYours": "La parcela de este enlace no es una de las parcelas de este npub.",
   "ui.linkMiss.switch": "Entrar con otro npub",
   "ui.diagram.then": ", luego ",

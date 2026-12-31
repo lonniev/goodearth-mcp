@@ -7,7 +7,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import AppShell, { type ViewKey } from "./components/AppShell";
-import { DEFAULT_VIEW, GUEST_VIEW, onRouteChange, permalink, readsPlot, routeFromHash, writeView } from "./lib/route";
+import { DEFAULT_VIEW, GUEST_VIEW, onRouteChange, permalink, routeFromHash, writeView } from "./lib/route";
 import { isPublic } from "./lib/views";
 import Hive, { hiveMood } from "./components/Hive";
 import Bees from "./components/Bees";
@@ -305,7 +305,9 @@ export default function App() {
     && !listRegions().some((r) => r.id === wanted);
 
   const here = window.location.origin + window.location.pathname;
-  const link = permalink(here, view, region.id === EXAMPLE_ID ? null : region.id);
+  // My Plots lists every plot, so a link there belongs to one plot's editor.
+  const link = view === "plots" ? undefined
+    : permalink(here, view, region.id === EXAMPLE_ID ? null : region.id);
 
   const onCost = useCallback((sats: number) => {
     if (sats > 0) setSpent((s) => s + sats);
@@ -376,7 +378,7 @@ export default function App() {
       <TourProvider tours={TOURS}>
       {/* Around the shell, not inside it: a page publishes what it has to
           give and the top bar's share button reads it. */}
-      <ShareProvider link={link} ownerOnly={readsPlot(view)}>
+      <ShareProvider link={link}>
       <AppShell
         view={view}
         onView={setView}

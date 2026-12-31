@@ -4,17 +4,21 @@
 // "North Farm" already finds "North Farm (east parcel)". The hint says so,
 // because a grower who does not know that will fill the list with fragments.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CELL, ICON, IconButton, RowActions } from "./ui";
 import { cleanAliases, withAlias } from "../lib/aliases";
 import { saveBlock } from "../lib/saveBlock";
+import { permalink } from "../lib/route";
+import { toClipboard } from "./Share";
 import PlotStation from "./PlotStation";
 import { listRegions, type SavedRegion } from "../lib/regions";
 import { allGroups, cleanPath, withGroup } from "../lib/plotGroups";
 import { useT } from "../i18n";
 
-export default function PlotEditor({ plot, onDone }: {
+export default function PlotEditor({ plot, tools, onDone }: {
   plot: SavedRegion;
+  /// The page's own acts on this plot, beside its link.
+  tools?: ReactNode;
   /// The saved plot, or null when the grower cancelled.
   onDone: (saved: SavedRegion | null) => void;
 }) {
@@ -34,6 +38,14 @@ export default function PlotEditor({ plot, onDone }: {
   }
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
+
+  const [linked, setLinked] = useState(false);
+  async function copyLink() {
+    const url = permalink(window.location.origin + window.location.pathname, "plots", plot.id);
+    if (!await toClipboard(url, t("ui.share.whatLink", { title: plot.name }))) return;
+    setLinked(true);
+    setTimeout(() => setLinked(false), 1600);
+  }
 
   function add() {
     setAliases(withAlias(aliases, entry, name));
@@ -64,14 +76,17 @@ export default function PlotEditor({ plot, onDone }: {
 
   return (
     <div>
-      <div className="flex items-center gap-1">
-        <label className="flex-1 text-[0.6875rem] text-ink-soft">
+      <div className="flex flex-wrap items-center justify-end gap-1">
+        <label className="min-w-[14rem] flex-1 text-[0.6875rem] text-ink-soft">
           {t("ui.plotEditor.name")}
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => keys(e, () => void commit())}
             className={`mt-0.5 min-h-11 ${CELL}`} />
         </label>
-        <div className="self-end">
+        <div className="flex items-center gap-1.5 self-end">
+          <IconButton path={linked ? ICON.done : ICON.link} label={t("ui.plotEditor.copyLink", { name: plot.name })} tone="quiet" hideLabel
+            tour="plots.link" onClick={() => void copyLink()} />
+          {tools}
           <RowActions onCommit={() => void commit()} onCancel={() => onDone(null)} saving={saving} what={name || t("ui.plotEditor.plot")} />
         </div>
       </div>

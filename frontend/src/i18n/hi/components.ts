@@ -418,7 +418,7 @@ const words: Translation = {
   "ui.share.nothing": "इस पेज पर अभी कुछ नहीं है।",
   "ui.share.copyLink": "इस पेज का लिंक कॉपी करो",
   "ui.share.whatLink": "{{title}} का लिंक",
-  "ui.share.ownerOnly": "यह लिंक तुम्हारा npub माँगता है और यह पेज सिर्फ़ तुम्हारे लिए खोलता है।",
+  "ui.plotEditor.copyLink": "{{name}} का लिंक कॉपी करो",
   "ui.linkMiss.notYours": "इस लिंक का प्लॉट इस npub के प्लॉटों में नहीं है।",
   "ui.linkMiss.switch": "दूसरे npub से साइन इन करो",
   "ui.diagram.then": ", फिर ",
