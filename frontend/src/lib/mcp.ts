@@ -219,6 +219,15 @@ export interface FrostNight {
   reason: string;
 }
 
+export interface SnowDates {
+  median: string;
+  earliest: string;
+  latest: string;
+  seasons_with_snow: number;
+  seasons_on_record: number;
+  by_season: string[];
+}
+
 export interface FrostWindowResult {
   success: boolean;
   error?: string;
@@ -256,6 +265,14 @@ export interface FrostWindowResult {
   nights: FrostNight[];
   worst_night: FrostNight | null;
   thresholds_f: { frost: number; watch: number; hard_freeze: number };
+  /// The next last and first snow due here; null when the record is silent.
+  snow?: {
+    snow_free: boolean;
+    last: { measurable: SnowDates | null; plowable: SnowDates | null } | null;
+    first: { measurable: SnowDates | null; plowable: SnowDates | null } | null;
+    thresholds_in: { measurable: number; plowable: number };
+    note: string;
+  } | null;
   sources: { name: string; role: string; resolution_m: number; as_of?: string }[];
 }
 

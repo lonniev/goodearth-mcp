@@ -110,6 +110,7 @@ from goodearth_mcp.planting_window import region_heat_for_days as heat_for_days_
 from goodearth_mcp.planting_window import region_planting_window as planting_impl
 from goodearth_mcp.properties import OPERATOR_PROPERTIES, PATRON_PROPERTIES
 from goodearth_mcp.region import Region, RegionError, parse_region, ring_of
+from goodearth_mcp.snow_window import region_snow
 from goodearth_mcp.soil import SoilError
 from goodearth_mcp.soil_profile_window import SoilProfileWindowError
 from goodearth_mcp.soil_profile_window import block_soil_profile as soil_profile_impl
@@ -306,7 +307,7 @@ intent="Growing degree day accumulation across a region, against recent seasons"
         category="read",
         title="Frost window",
         behavior=READS_REMOTE,
-intent="First-frost dates for a region, and this week's risk to its coldest ground",
+intent="First-frost and last-snow dates for a region, and this week's risk to its coldest ground",
     ),
     ToolIdentity(
         tool_id=CROP_GDD_STATUS_UUID,
@@ -1100,6 +1101,12 @@ async def frost_window(
     or with none yet, ``given_none_yet`` — when the seasons still frost-free
     by now went on to frost, which is the answer once the median has passed.
 
+    ``snow`` dates the work that waits on snow: the ``last`` snow of spring
+    and the ``first`` of autumn, each as the median, earliest and latest day
+    and the season-by-season list, for a ``measurable`` fall and a
+    ``plowable`` one. The dates are the next ones due, so they can be put
+    straight on a calendar. It is null when the snow record did not answer.
+
     The spread is the answer's point. Frost forms on still, clear nights when
     cold air drains off high ground and pools in low, so a single forecast low
     is optimistic for a hollow and pessimistic for a bench on the same block.
@@ -1110,7 +1117,8 @@ async def frost_window(
     parsed, _found = await _block_region(npub, block)
 
     try:
-        return await frost_window_impl(parsed)
+        answer, snow = await asyncio.gather(frost_window_impl(parsed), region_snow(parsed))
+        return {**answer, "snow": snow}
     except FrostError as exc:
         return {"success": False, "error": str(exc), "error_code": "invalid_request"}
     except (sources.UpstreamError, OSError) as exc:
