@@ -124,7 +124,7 @@ Every tool below takes a saved `block` unless noted.
 | `goodearth_forget_my_ground` | Delete every block and everything recorded on it (free) |
 | **Season** | |
 | `goodearth_gdd_season_curve` | Heat accumulation season to date, against the last ten seasons |
-| `goodearth_frost_window` | When frost normally arrives on this ground, and whether it is coming this week |
+| `goodearth_frost_window` | When frost normally arrives on this ground, whether it is coming this week, and when the last spring and first autumn snow fall |
 | `goodearth_soil_temp_projection` | When the soil crosses a planting threshold |
 | `goodearth_planting_window` | When to start seed, when to set it out, and the last day it still finishes |
 | `goodearth_crop_gdd_status` | Where each planting stands, and whether it finishes before frost |
