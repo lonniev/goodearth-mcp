@@ -605,6 +605,8 @@ const words: Translation = {
   "ui.guestShell.signIn": "Connexion",
   "ui.guestShell.footer": "Good Earth est un opérateur du réseau DPYC. L'identité est une paire de clés Nostr ; les réponses se paient en Bitcoin Lightning, à l'appel.",
   "ui.forgetMe.unreachable": "Le registre n'a pas pu être joint.",
+  "ui.funding.short": "Vous avez {{have}} sats, et il en faut {{need}}.",
+  "ui.funding.topUp": "Recharger",
   "ui.forgetMe.title": "M'oublier",
   "ui.forgetMe.what": "Supprime chaque parcelle et tout ce qui y est noté — cultures, ravageurs, observations, relevés, tâches — et arrête tout flux d'agenda que tu as publié. C'est irréversible. <b>Ton solde et ton historique d'achats ne sont pas touchés, et tu restes patron ici.</b>",
   "ui.forgetMe.open": "Oublier mon terrain",

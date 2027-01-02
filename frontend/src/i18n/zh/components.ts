@@ -605,6 +605,8 @@ const words: Translation = {
   "ui.guestShell.signIn": "登录",
   "ui.guestShell.footer": "Good Earth 是 DPYC 网络上的一个运营方。身份是一对 Nostr 密钥；答案用比特币 Lightning 按次付费。",
   "ui.forgetMe.unreachable": "无法连接记录。",
+  "ui.funding.short": "您有 {{have}} sats，这项操作需要 {{need}} sats。",
+  "ui.funding.topUp": "充值",
   "ui.forgetMe.title": "忘记我",
   "ui.forgetMe.what": "删除每个田块及其上记录的一切——作物、害虫、观察项、报告、任务——并停止你发布的所有日历订阅。此操作无法撤销。<b>你的余额和购买记录不受影响，你仍然是这里的顾客。</b>",
   "ui.forgetMe.open": "忘记我的土地",

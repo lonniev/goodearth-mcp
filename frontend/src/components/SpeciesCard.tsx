@@ -16,6 +16,7 @@ import { speciesDetail, type SpeciesDetail } from "../lib/species";
 import Term from "./Term";
 import { useLanguageLocale } from "@tollbooth-dpyc/web/react";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 export default function SpeciesCard({
   taxonId, fallbackName, chosen, onToggle, onClose, hasYear, nearby,
@@ -77,7 +78,7 @@ export default function SpeciesCard({
         </button>
       </div>
 
-      {err && <p className="mt-1 text-[0.78125rem] text-clay">{err}</p>}
+      {err && <p className="mt-1 text-[0.78125rem] text-clay"><FaultText>{err}</FaultText></p>}
       {busy && !err && <p className="data mt-1 text-[0.6875rem] text-ink-soft">{t("ui.speciesCard.reading")}</p>}
 
       {info && (

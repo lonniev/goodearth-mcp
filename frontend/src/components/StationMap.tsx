@@ -10,6 +10,7 @@ import { EnlargeButton, Pill } from "./ui";
 import { fielddataStationsNear } from "../lib/mcp";
 import { stationMarkers, type StationMarker } from "../lib/stationMap";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 const GROWTH = "#4C7A3D";
 const HONEY = "#D99A06";
@@ -92,7 +93,7 @@ export default function StationMap({ block, currentId, onPick }: {
       </div>
       {count === null && !problem && <p role="status" className="animate-pulse text-[0.75rem] text-ink-soft motion-reduce:animate-none">{t("ui.stationMap.finding")}</p>}
       {count === 0 && <p className="text-[0.75rem] text-ink-soft">{t("ui.stationMap.none", { km: REACH_KM, place: placeName })}</p>}
-      {problem && <p role="alert" className="text-[0.75rem] text-clay">{problem}</p>}
+      {problem && <p role="alert" className="text-[0.75rem] text-clay"><FaultText>{problem}</FaultText></p>}
     </div>
   );
 }

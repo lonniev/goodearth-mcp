@@ -51,6 +51,7 @@ import AddPanel, { showForm } from "../components/AddPanel";
 import { tour } from "../lib/tour/targets";
 import CommunityObservations from "../components/CommunityObservations";
 import { useT, type Translate } from "../i18n";
+import FaultText from "../components/FaultText";
 
 const shortDate = (iso: string, locale: string) =>
   new Date(iso + "T12:00:00").toLocaleDateString(locale, { month: "short", day: "numeric" });
@@ -380,7 +381,7 @@ export default function Pests({
               title={t("views.pests.watchPest")} disabled={submit.busy} />
           </span>
         </div>
-        {formErr && <p className="mt-2 text-[0.75rem] text-clay">{formErr}</p>}
+        {formErr && <p className="mt-2 text-[0.75rem] text-clay"><FaultText>{formErr}</FaultText></p>}
         {savedNote && !formErr && <p className="mt-2 text-[0.75rem] text-growth">{savedNote}</p>}
       </form>
       {/* Its stages, looked up: tick what to watch for and save them at once.

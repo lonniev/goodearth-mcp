@@ -23,6 +23,7 @@ import { FIELD, ICON, IconButton, LIFECYCLE, LifecycleMark, Pill } from "./ui";
 import SpeciesCard from "./SpeciesCard";
 import { useT } from "../i18n";
 import { useLanguageLocale } from "@tollbooth-dpyc/web/react";
+import FaultText from "./FaultText";
 
 /// Long enough not to search on every keystroke, short enough to feel live.
 const DEBOUNCE_MS = 300;
@@ -137,7 +138,7 @@ export default function SpeciesFinder({
           {LIFECYCLE} {t("ui.speciesFinder.withLifecycle")}
         </Pill>
       </div>
-      {err && <p className="mt-2 text-[0.78125rem] text-clay">{err}</p>}
+      {err && <p className="mt-2 text-[0.78125rem] text-clay"><FaultText>{err}</FaultText></p>}
 
       {/* The count is the point. "20 of 3,542" is what the old catalogue never
           said — it showed forty and left the rest unmentioned.

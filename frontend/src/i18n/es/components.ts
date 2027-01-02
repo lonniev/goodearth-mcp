@@ -616,6 +616,8 @@ const words: Translation = {
   "ui.guestShell.signIn": "Iniciar sesión",
   "ui.guestShell.footer": "Good Earth es un operador de la red DPYC. La identidad es un par de claves de Nostr; las respuestas se pagan con Bitcoin Lightning, por llamada.",
   "ui.forgetMe.unreachable": "No se pudo llegar al registro.",
+  "ui.funding.short": "Tienes {{have}} sats y esto necesita {{need}}.",
+  "ui.funding.topUp": "Recargar",
   "ui.forgetMe.title": "Olvídame",
   "ui.forgetMe.what": "Borra cada lote y todo lo registrado en él —cultivos, plagas, vigilancias, reportes, tareas— y detiene cualquier calendario suscrito que hayas publicado. No se puede deshacer. <b>Tu saldo y tu historial de compras no se tocan, y sigues siendo patrón aquí.</b>",
   "ui.forgetMe.open": "Olvidar mi terreno",

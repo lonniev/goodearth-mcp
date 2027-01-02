@@ -14,6 +14,7 @@ import PlotStation from "./PlotStation";
 import { listRegions, type SavedRegion } from "../lib/regions";
 import { allGroups, cleanPath, withGroup } from "../lib/plotGroups";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 export default function PlotEditor({ plot, tools, onDone }: {
   plot: SavedRegion;
@@ -153,7 +154,7 @@ export default function PlotEditor({ plot, tools, onDone }: {
       <p className="data mt-1.5 text-[0.65625rem] text-ink-soft">
         {t("ui.plotEditor.slashHint")}
       </p>
-      {err && <p className="mt-1.5 text-[0.78125rem] text-clay">{err}</p>}
+      {err && <p className="mt-1.5 text-[0.78125rem] text-clay"><FaultText>{err}</FaultText></p>}
     </div>
   );
 }

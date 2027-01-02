@@ -18,6 +18,7 @@ import { makeSeedLot, type SeedInput, type SeedLot } from "../lib/seeds";
 import QuantityField from "./QuantityField";
 import { Field, FIELD } from "./ui";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 export default function SeedForm({ crop, taxonId, varieties, units, onSave }: {
   /// The plant this packet is seed of, from the row this opened on.
@@ -138,7 +139,7 @@ export default function SeedForm({ crop, taxonId, varieties, units, onSave }: {
           <input id="seed-lot" name="lot" placeholder="Z-114" className={FIELD} />
         </Field>
       </div>
-      {err && <p className="mt-2 text-[0.75rem] text-clay">{err}</p>}
+      {err && <p className="mt-2 text-[0.75rem] text-clay"><FaultText>{err}</FaultText></p>}
     </form>
   );
 }

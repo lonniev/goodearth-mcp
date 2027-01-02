@@ -27,6 +27,7 @@ import { restore } from "../lib/undoRestore";
 import { Glyph, ICON } from "./ui";
 import { tour } from "../lib/tour/targets";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 export default function UndoChip({ blockId }: {
   /// The ground on screen. Removals from other blocks are not this mark's to
@@ -119,7 +120,7 @@ export default function UndoChip({ blockId }: {
               </li>
             ))}
           </ul>
-          {failed && <p className="px-2 pt-1 text-[0.75rem] text-clay">{failed}</p>}
+          {failed && <p className="px-2 pt-1 text-[0.75rem] text-clay"><FaultText>{failed}</FaultText></p>}
         </div>
       )}
     </div>

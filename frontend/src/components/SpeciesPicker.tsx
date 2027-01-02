@@ -23,6 +23,7 @@ import { searchSpecies, taxonScope, type Kingdom, type SpeciesHit } from "../lib
 import { isTap, type PointerMark } from "../lib/tapIntent";
 import { FIELD } from "./ui";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 /// Long enough that a grower is not searching after one keystroke, short
 /// enough that the list feels like it is keeping up.
@@ -172,7 +173,7 @@ export default function SpeciesPicker({
 
       {open && text.trim().length >= 2 && (
         <div className="absolute z-20 mt-1 max-h-80 w-full overflow-y-auto rounded-md border border-rule bg-panel shadow-lg">
-          {err && <p className="px-3 py-2 text-[0.75rem] text-clay">{err}</p>}
+          {err && <p className="px-3 py-2 text-[0.75rem] text-clay"><FaultText>{err}</FaultText></p>}
           {!err && !hits.length && (
             <p className="px-3 py-2 text-[0.75rem] text-ink-soft">
               {busy ? t("ui.speciesPicker.looking") : t("ui.speciesPicker.nothing")}

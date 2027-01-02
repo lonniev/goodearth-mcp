@@ -10,6 +10,7 @@ import { tour } from "../lib/tour/targets";
 import { Tx, useLanguageLocale } from "@tollbooth-dpyc/web/react";
 import { tr, useT, WORDS } from "../i18n";
 import type { MessageKey } from "../i18n/en";
+import FaultText from "./FaultText";
 
 const RAMP = `linear-gradient(90deg, ${SUN_STOPS.map(([h, c]) => `${css(c)} ${(h / 12) * 100}%`).join(", ")})`;
 
@@ -36,7 +37,7 @@ export default function SunPanel({
   return (
     <div className="mt-2 rounded-md border border-rule bg-panel px-3 py-2">
       {error ? (
-        <p className="text-[0.75rem] text-clay">{error}</p>
+        <p className="text-[0.75rem] text-clay"><FaultText>{error}</FaultText></p>
       ) : loading ? (
         <QuoteScroller quotes={TERRAIN_QUOTES} heading={t("ui.sunPanel.casting")} intervalMs={6500} classNames={quoteStyles} />
       ) : (

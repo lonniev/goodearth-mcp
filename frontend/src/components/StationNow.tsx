@@ -15,6 +15,7 @@ import PlotStation, { needsConnect } from "./PlotStation";
 import { Pill } from "./ui";
 import { useUnits } from "./Units";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 export function Stat({ emoji, label, value, sub }: {
   emoji: ReactNode; label: string; value: string; sub?: string;
@@ -78,7 +79,7 @@ export default function StationNow({ block }: { block: string }) {
       )}
       {problem && !changing && (
         <div className="mt-1 flex flex-wrap items-center gap-2 text-[0.78125rem] text-clay">
-          <span>{problem}</span>
+          <FaultText>{problem}</FaultText>
           {needsConnect(problem) && <Pill active onClick={() => setChanging(true)}>{t("ui.stationNow.connect")}</Pill>}
         </div>
       )}

@@ -16,6 +16,7 @@ import { useT } from "../i18n";
 import { coverageLabel, fetchRadarIndex, frameLabel, RADAR_MAX_NATIVE_ZOOM, tileUrl, type RadarIndex } from "../lib/radar";
 import { plotShapes } from "../lib/plotShapes";
 import type { SavedRegion } from "../lib/regions";
+import FaultText from "./FaultText";
 
 const GROWTH = "#4C7A3D";
 /// Wide enough to see weather coming: a couple of hundred kilometres across.
@@ -119,7 +120,7 @@ export default function RadarMap({ region }: { region: SavedRegion }) {
       </div>
       <div className={`border-rule bg-panel px-3 py-2 ${size.big ? "border-t" : "mt-2 rounded-md border"}`}>
         {err ? (
-          <p className="text-[0.75rem] text-clay">{err}</p>
+          <p className="text-[0.75rem] text-clay"><FaultText>{err}</FaultText></p>
         ) : !radar ? (
           <p className="text-[0.75rem] text-ink-soft">{t("ui.radarMap.loading")}</p>
         ) : (

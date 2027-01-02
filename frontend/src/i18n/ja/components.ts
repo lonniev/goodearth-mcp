@@ -609,6 +609,8 @@ const words: Translation = {
   "ui.guestShell.signIn": "サインイン",
   "ui.guestShell.footer": "Good Earth は DPYC ネットワークの運営者です。身元は Nostr の鍵ペアで、答えは呼び出しごとに Bitcoin Lightning で支払います。",
   "ui.forgetMe.unreachable": "記録に接続できませんでした。",
+  "ui.funding.short": "残高は {{have}} sats です。これには {{need}} sats が必要です。",
+  "ui.funding.topUp": "チャージする",
   "ui.forgetMe.title": "私を削除",
   "ui.forgetMe.what": "すべての区画と、そこに記録したもの（作物、害虫、観察、報告、タスク）を消去し、公開したカレンダー配信も止めます。元に戻せません。<b>残高と購入履歴はそのままで、あなたは引き続きここの Patron です。</b>",
   "ui.forgetMe.open": "土地を削除",

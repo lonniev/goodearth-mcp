@@ -35,6 +35,7 @@ import { almanacSheet } from "../lib/exports";
 import { useTour } from "@tollbooth-dpyc/web/react";
 import { tour } from "../lib/tour/targets";
 import { useT, type Translate } from "../i18n";
+import FaultText from "../components/FaultText";
 
 const series = (t: Translate): { key: MeasureKey; label: string; emoji: ReactNode; color?: string }[] => [
   { key: "temp_max",  label: t("views.almanac.series.tempMax"),  emoji: "🌡️" },
@@ -180,7 +181,7 @@ export default function Almanac({
       <StationNow block={region.id} />
 
       {error && (
-        <div className="mb-4 rounded-md border border-clay/30 bg-clay/10 p-3 text-[0.8125rem] text-clay">{error}</div>
+        <div className="mb-4 rounded-md border border-clay/30 bg-clay/10 p-3 text-[0.8125rem] text-clay"><FaultText>{error}</FaultText></div>
       )}
 
       {/* ── The barometer's warning ────────────────────────────────────── */}

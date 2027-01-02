@@ -749,6 +749,8 @@ const words = {
   "ui.guestShell.footer": "Good Earth is an operator on the DPYC network. Identity is a Nostr keypair; answers are paid for in Bitcoin Lightning, per call.",
   // ForgetMe.tsx
   "ui.forgetMe.unreachable": "The record could not be reached.",
+  "ui.funding.short": "You have {{have}} sats, and this needs {{need}}.",
+  "ui.funding.topUp": "Top up",
   "ui.forgetMe.title": "Forget me",
   "ui.forgetMe.what": "Deletes every block and everything recorded on it — crops, pests, watches, reports, tasks — and stops any calendar feed you published. It cannot be undone. <b>Your balance and purchase history are not touched, and you stay a patron here.</b>",
   "ui.forgetMe.open": "Forget my ground",

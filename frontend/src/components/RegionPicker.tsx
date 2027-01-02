@@ -13,6 +13,7 @@ import {
   type SavedRegion,
 } from "../lib/regions";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 export default function RegionPicker({
   active, onPick,
@@ -229,7 +230,7 @@ export default function RegionPicker({
             </form>
           )}
 
-          {err && <div className="mt-2 rounded border border-clay/30 bg-clay/10 p-2 text-[0.71875rem] text-clay">{err}</div>}
+          {err && <div className="mt-2 rounded border border-clay/30 bg-clay/10 p-2 text-[0.71875rem] text-clay"><FaultText>{err}</FaultText></div>}
         </div>
       )}
     </div>
