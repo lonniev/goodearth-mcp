@@ -64,6 +64,7 @@ import AddPanel, { showForm } from "../components/AddPanel";
 import { tour } from "../lib/tour/targets";
 import CommunityObservations from "../components/CommunityObservations";
 import { useT, WORDS } from "../i18n";
+import FaultText from "../components/FaultText";
 
 const shortDate = (iso: string, locale: string) =>
   new Date(iso + "T12:00:00").toLocaleDateString(locale, { month: "short", day: "numeric" });
@@ -942,7 +943,7 @@ export default function Crops({
         {/* A first lookup has its sources read and edited; a kept one fills
             the form before this line could be read. */}
         {looking && <p role="status" className="mt-2 text-[0.75rem] text-ink-soft">{researchWait()}</p>}
-        {formErr && <p className="mt-2 text-[0.75rem] text-clay">{formErr}</p>}
+        {formErr && <p className="mt-2 text-[0.75rem] text-clay"><FaultText>{formErr}</FaultText></p>}
         {added && !formErr && <p className="mt-2 text-[0.75rem] text-growth">{added}</p>}
       </form>
       {/* Its year, looked up. A plant's ticked stages ride on the planting Add

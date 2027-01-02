@@ -36,6 +36,7 @@ import { shareOrDownload } from "@tollbooth-dpyc/web";
 import { useTour } from "@tollbooth-dpyc/web/react";
 import { tour } from "../lib/tour/targets";
 import { useT, type Translate } from "../i18n";
+import FaultText from "../components/FaultText";
 
 const EMPTY: MapValue = { mode: "polygon", ring: [], centre: null, radiusM: 400 };
 
@@ -669,7 +670,7 @@ export default function Plots({
             <p className="mt-2 text-[0.8125rem] leading-relaxed">
               {t("views.plots.forgetBody")}
             </p>
-            {err && <p className="mt-2 text-[0.78125rem] text-clay">{err}</p>}
+            {err && <p className="mt-2 text-[0.78125rem] text-clay"><FaultText>{err}</FaultText></p>}
             <div className="mt-4 flex justify-end gap-2">
               <button
                 onClick={() => setConfirming(null)}

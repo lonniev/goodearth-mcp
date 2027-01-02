@@ -17,6 +17,7 @@ import { clear as clearUndo } from "../lib/undo";
 import { tour } from "../lib/tour/targets";
 import { Tx } from "@tollbooth-dpyc/web/react";
 import { useT, WORDS } from "../i18n";
+import FaultText from "./FaultText";
 
 export default function ForgetMe({ onForgotten }: { onForgotten: () => void }) {
   const t = useT();
@@ -85,7 +86,7 @@ export default function ForgetMe({ onForgotten }: { onForgotten: () => void }) {
               {busy ? t("ui.forgetMe.forgetting") : t("ui.forgetMe.forget")}
             </button>
           </div>
-          {err && <p className="mt-2 text-[0.78125rem] text-clay">{err}</p>}
+          {err && <p className="mt-2 text-[0.78125rem] text-clay"><FaultText>{err}</FaultText></p>}
         </>
       )}
     </div>

@@ -13,6 +13,7 @@ import QuantityField from "./QuantityField";
 import { CELL, Field } from "./ui";
 import { useUnits } from "./Units";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -68,7 +69,7 @@ export default function SoilTestForm({ block }: { block: string }) {
         {busy ? t("ui.soilTestForm.recording") : t("ui.soilTestForm.record")}
       </button>
       {said && <p className="mt-1.5 text-[0.78125rem] text-growth">{said}</p>}
-      {problem && <p className="mt-1.5 text-[0.78125rem] text-clay">{problem}</p>}
+      {problem && <p className="mt-1.5 text-[0.78125rem] text-clay"><FaultText>{problem}</FaultText></p>}
     </div>
   );
 }

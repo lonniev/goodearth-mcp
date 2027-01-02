@@ -47,6 +47,7 @@ import RefreshFromAI, { RefreshButton } from "./RefreshFromAI";
 import { useT, WORDS, type Translate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { Tx, useLanguageLocale } from "@tollbooth-dpyc/web/react";
+import FaultText from "./FaultText";
 
 const STATUS: Record<string, { label: MessageKey; cls: string }> = {
   past_target:     { label: "ui.cropLedger.status.pastTarget", cls: "bg-growth/15 text-growth" },
@@ -449,9 +450,9 @@ function CompanionsRow({ planting, ask, onPick, onCost, onCancel }: {
           </div>
 
           {busy && <p className="data mt-2 text-[0.6875rem] text-ink-soft">{t("ui.cropLedger.reading")}</p>}
-          {err && <p className="mt-1.5 text-[0.75rem] text-clay">{err}</p>}
+          {err && <p className="mt-1.5 text-[0.75rem] text-clay"><FaultText>{err}</FaultText></p>}
           {result && !result.success && (
-            <p className="mt-1.5 text-[0.75rem] text-clay">{result.error}</p>
+            <p className="mt-1.5 text-[0.75rem] text-clay"><FaultText>{result.error}</FaultText></p>
           )}
 
           {result?.success && (
@@ -623,7 +624,7 @@ function SeedRow({ planting, lots, saving, onBind, onSaveLot, onRetireLot, onCan
                 return null;
               }} />
           )}
-          {err && <p className="mt-1.5 text-[0.75rem] text-clay">{err}</p>}
+          {err && <p className="mt-1.5 text-[0.75rem] text-clay"><FaultText>{err}</FaultText></p>}
         </div>
       </td>
     </tr>
@@ -700,7 +701,7 @@ function HarvestRow({ planting, unit, onSave, onCancel }: {
               <RowActions onCommit={() => void commit()} onCancel={onCancel} saving={saving} what={t("ui.cropLedger.whatHarvest")} />
             </span>
           </div>
-          {err && <p className="mt-1.5 text-[0.75rem] text-clay">{err}</p>}
+          {err && <p className="mt-1.5 text-[0.75rem] text-clay"><FaultText>{err}</FaultText></p>}
         </div>
       </td>
     </tr>

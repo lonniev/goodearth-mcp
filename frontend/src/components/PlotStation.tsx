@@ -13,6 +13,7 @@ import StationMap from "./StationMap";
 import { Tx } from "@tollbooth-dpyc/web/react";
 import { useT, WORDS } from "../i18n";
 import { Pill, StatusChip } from "./ui";
+import FaultText from "./FaultText";
 
 type Step =
   | { kind: "rest" }
@@ -142,7 +143,7 @@ export default function PlotStation({ block, opened = false, onChosen, onKeep }:
       )}
       {problem && (
         <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-[0.75rem] text-clay">
-          <span>{problem}</span>
+          <FaultText>{problem}</FaultText>
           {needsConnect(problem) && step.kind === "rest" && (
             <Pill active onClick={() => void run({ kind: "rest" }, sendMessage)}>{t("ui.plotStation.connect")}</Pill>
           )}

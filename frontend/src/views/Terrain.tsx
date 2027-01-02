@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { QuoteScroller, useTimezone, useTour } from "@tollbooth-dpyc/web/react";
 import { formatDate, languageLocale } from "@tollbooth-dpyc/web";
 import { MapPin } from "lucide-react";
+import { TopUpLink, useFundingWords } from "../components/FaultText";
 import PlotsMap, { type SunControl } from "../components/PlotsMap";
 import Provenance from "../components/Provenance";
 import SoilCard from "../components/SoilCard";
@@ -30,6 +31,7 @@ import {
   type ParcelCandidate, type ParcelOutlineResult, type SoilProfileResult,
   type SoilWindowResult, type WaterBalanceResult,
 } from "../lib/mcp";
+import { fundingNeed } from "../lib/funding";
 import { loadSoil } from "../lib/pageLoads";
 import { quoteStyles, TERRAIN_QUOTES } from "../lib/quotes";
 import type { SavedRegion } from "../lib/regions";
@@ -57,14 +59,16 @@ const PILL_OFF = `${PILL} border-rule text-ink-soft`;
 
 function Fault({ kind, text, onRetry }: { kind: string; text: string; onRetry?: () => void }) {
   const t = useT();
+  const words = useFundingWords();
+  const need = fundingNeed(text);
   const title = kind === "funding" ? t("views.terrain.needsFunding")
     : kind === "unavailable" ? t("views.terrain.notAvailable")
     : t("views.terrain.couldNot");
   return (
     <div className="rounded-md border border-rule bg-panel px-4 py-4 text-center" role="status">
       <p className="figure text-[1rem] font-semibold">{title}</p>
-      <p className="mt-1 text-[0.78125rem] text-ink-soft">{text}</p>
-      {kind !== "funding" && (
+      <p className="mt-1 text-[0.78125rem] text-ink-soft">{need ? words(need) : text}</p>
+      {kind === "funding" ? <div className="mt-3"><TopUpLink /></div> : (
         <p className="mt-1 text-[0.75rem] text-ink-soft">{t("views.terrain.nothingCharged")}</p>
       )}
       {onRetry && (

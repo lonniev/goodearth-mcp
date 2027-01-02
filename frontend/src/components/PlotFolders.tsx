@@ -18,6 +18,7 @@ import { saveBlocks } from "../lib/saveBlock";
 import { EXAMPLE_ID, type SavedRegion } from "../lib/regions";
 import { tour } from "../lib/tour/targets";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 type Sheet =
   | { kind: "ask"; group: string }
@@ -194,7 +195,7 @@ function Members({ plots, group, fresh, onDone }: {
       <p className="data mt-1.5 text-[0.65625rem] text-ink-soft">
         {t("ui.plotFolders.slashHelp")}
       </p>
-      {err && <p className="mt-1.5 text-[0.78125rem] text-clay">{err}</p>}
+      {err && <p className="mt-1.5 text-[0.78125rem] text-clay"><FaultText>{err}</FaultText></p>}
     </div>
   );
 }
@@ -240,7 +241,7 @@ function Rename({ plots, group, onDone }: {
       <p className="data mt-1.5 text-[0.65625rem] text-ink-soft">
         {t("ui.plotFolders.moveHelp")}
       </p>
-      {err && <p className="mt-1.5 text-[0.78125rem] text-clay">{err}</p>}
+      {err && <p className="mt-1.5 text-[0.78125rem] text-clay"><FaultText>{err}</FaultText></p>}
     </div>
   );
 }

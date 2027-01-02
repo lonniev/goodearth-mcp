@@ -33,6 +33,7 @@ import { withId } from "../lib/submit";
 import { useTour } from "@tollbooth-dpyc/web/react";
 import { tour } from "../lib/tour/targets";
 import { useT, type Translate } from "../i18n";
+import FaultText from "../components/FaultText";
 
 const today = () => isoDay();
 const nice = (iso: string, locale: string) =>
@@ -378,7 +379,7 @@ export default function FieldReports({
         </div>
       )}
 
-      {err && <p className="mt-3 rounded-md border border-clay/30 bg-clay/10 p-3 text-[0.8125rem] text-clay">{err}</p>}
+      {err && <p className="mt-3 rounded-md border border-clay/30 bg-clay/10 p-3 text-[0.8125rem] text-clay"><FaultText>{err}</FaultText></p>}
 
 
       {/* ── Import ─────────────────────────────────────────────────────── */}

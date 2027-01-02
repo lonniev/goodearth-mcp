@@ -13,6 +13,7 @@ import { clockTime } from "../lib/clock";
 import { flushOutbox } from "../lib/mcp";
 import { tr, useT } from "../i18n";
 import type { MessageKey } from "../i18n/en";
+import FaultText from "./FaultText";
 
 /// A record kind's count, as a key read with `{ count }`.
 const KIND: Record<string, MessageKey> = {
@@ -88,7 +89,7 @@ export default function OutboxChip() {
                 <span>
                   {describe(p)}
                   <span className="text-ink-soft"> · {clockTime(p.queuedAt, zone)}</span>
-                  {p.refused && <span className="block text-clay">{t("ui.outboxChip.notSaved", { why: p.refused })}</span>}
+                  {p.refused && <span className="block text-clay"><FaultText>{t("ui.outboxChip.notSaved", { why: p.refused })}</FaultText></span>}
                 </span>
                 {p.refused && (
                   <button onClick={() => discard(p.id)}

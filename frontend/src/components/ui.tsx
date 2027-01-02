@@ -16,6 +16,7 @@ import Term from "./Term";
 import type { Target } from "../lib/tour/targets";
 import { useLanguageLocale } from "@tollbooth-dpyc/web/react";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 /// One field style, for every text and date input on every page.
 ///
@@ -118,7 +119,7 @@ export function Note({ children }: { children: ReactNode }) {
 export function ErrorBox({ children }: { children: ReactNode }) {
   return (
     <div className="mb-4 rounded-md border border-clay/30 bg-clay/10 p-3 text-[0.8125rem] text-clay">
-      {children}
+      <FaultText>{children}</FaultText>
     </div>
   );
 }

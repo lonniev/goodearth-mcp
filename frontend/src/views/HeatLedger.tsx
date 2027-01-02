@@ -40,6 +40,7 @@ import { tour } from "../lib/tour/targets";
 import { languageLocale } from "@tollbooth-dpyc/web";
 import { tr, useT, type Translate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
+import FaultText from "../components/FaultText";
 
 /// Stable, so the record hooks do not refetch on every render.
 const ROLL_UP = { includeInside: true } as const;
@@ -269,7 +270,7 @@ export default function HeatLedger({ region, onCost, onFrost, onView }: Props) {
 
       {error && (
         <div className="mb-4 rounded-md border border-clay/30 bg-clay/10 p-3 text-[0.8125rem] text-clay">
-          {error}
+          <FaultText>{error}</FaultText>
           <button onClick={run} className="ml-3 underline">{t("views.heatLedger.tryAgain")}</button>
         </div>
       )}

@@ -11,6 +11,7 @@ import { NATURALIST_QUOTES, NATURALIST_SOURCE, researchWait, quoteStyles } from 
 import Provenance from "./Provenance";
 import { RowActions } from "./ui";
 import { useT } from "../i18n";
+import FaultText from "./FaultText";
 
 /// The 🧠 in a row's actions.
 export function RefreshButton({ name, open, onClick }: {
@@ -85,7 +86,7 @@ export default function RefreshFromAI<T>({ colSpan, tool, ask, onSave, onCancel,
             </div>
           ) : (
             <>
-              {err && <p className="mb-1.5 text-[0.75rem] text-clay">{err}</p>}
+              {err && <p className="mb-1.5 text-[0.75rem] text-clay"><FaultText>{err}</FaultText></p>}
               {diffs === null && <p className="text-[0.78125rem] text-ink-soft">{missing}</p>}
               {diffs?.length === 0 && <p className="text-[0.78125rem] text-growth">{t("ui.refreshFromAI.matches")}</p>}
               {!!diffs?.length && (

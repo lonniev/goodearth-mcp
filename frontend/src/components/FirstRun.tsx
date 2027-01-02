@@ -19,6 +19,7 @@ import { saveBlock } from "../lib/saveBlock";
 import { tour } from "../lib/tour/targets";
 import { Tx, useTour } from "@tollbooth-dpyc/web/react";
 import { useT, WORDS } from "../i18n";
+import FaultText from "./FaultText";
 
 export default function FirstRun({ onSaved, onDraw, onExample }: {
   onSaved: (r: SavedRegion) => void;
@@ -84,7 +85,7 @@ export default function FirstRun({ onSaved, onDraw, onExample }: {
         </button>
       </div>
 
-      {msg && <p className="mt-3 text-[0.78125rem] text-clay">{msg}</p>}
+      {msg && <p className="mt-3 text-[0.78125rem] text-clay"><FaultText>{msg}</FaultText></p>}
 
       <p className="mt-6 text-[0.8125rem] leading-relaxed text-ink-soft">
         <Tx ns={WORDS} k="ui.firstRun.example" components={{

@@ -605,6 +605,8 @@ const words: Translation = {
   "ui.guestShell.signIn": "साइन इन",
   "ui.guestShell.footer": "Good Earth, DPYC नेटवर्क पर एक ऑपरेटर है। पहचान एक Nostr कीपेयर है; हर जवाब का भुगतान Bitcoin Lightning में, हर कॉल पर होता है।",
   "ui.forgetMe.unreachable": "रिकॉर्ड तक पहुँचा नहीं जा सका।",
+  "ui.funding.short": "आपके पास {{have}} sats हैं, और इसके लिए {{need}} चाहिए।",
+  "ui.funding.topUp": "टॉप अप करें",
   "ui.forgetMe.title": "मुझे भूल जाओ",
   "ui.forgetMe.what": "हर भूखंड और उस पर दर्ज सब कुछ मिटा देता है — फ़सलें, कीट, निगरानियाँ, रिपोर्टें, काम — और तुम्हारी प्रकाशित कैलेंडर फ़ीड बंद कर देता है। इसे वापस नहीं किया जा सकता। <b>तुम्हारा बैलेंस और ख़रीद का इतिहास नहीं छुआ जाता, और तुम यहाँ पैट्रन बने रहते हो।</b>",
   "ui.forgetMe.open": "मेरी ज़मीन भूल जाओ",
